@@ -6,19 +6,28 @@ class ChatMessage {
   final String orig;
   final String trans;
   final bool isEn;
+  final String type; // 'text', 'location', 'file', 'sticker'
+  final String? extra; // ссылка на карту или имя файла
+  final int timestamp;
 
   ChatMessage({
     required this.id,
     required this.orig,
     required this.trans,
     required this.isEn,
-  });
+    this.type = 'text',
+    this.extra,
+    int? timestamp,
+  }) : timestamp = timestamp ?? DateTime.now().millisecondsSinceEpoch;
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'orig': orig,
         'trans': trans,
         'isEn': isEn,
+        'type': type,
+        'extra': extra,
+        'timestamp': timestamp,
       };
 
   factory ChatMessage.fromJson(Map<String, dynamic> j) => ChatMessage(
@@ -26,6 +35,25 @@ class ChatMessage {
         orig: j['orig'].toString(),
         trans: j['trans'].toString(),
         isEn: j['isEn'] == true,
+        type: j['type']?.toString() ?? 'text',
+        extra: j['extra']?.toString(),
+        timestamp: j['timestamp'] is int ? j['timestamp'] : DateTime.now().millisecondsSinceEpoch,
+      );
+}
+
+class CallRecord {
+  final String roomCode;
+  final bool isVideo;
+  final String date;
+
+  CallRecord({required this.roomCode, required this.isVideo, required this.date});
+
+  Map<String, dynamic> toJson() => {'roomCode': roomCode, 'isVideo': isVideo, 'date': date};
+
+  factory CallRecord.fromJson(Map<String, dynamic> j) => CallRecord(
+        roomCode: j['roomCode'].toString(),
+        isVideo: j['isVideo'] == true,
+        date: j['date'].toString(),
       );
 }
 
