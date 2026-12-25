@@ -1,7 +1,7 @@
 name: duskay
-description: Duskay Voice Translator EN-RU 3.0
+description: Duskay Messenger & Translator 4.0
 publish_to: 'none'
-version: 3.0.0+4
+version: 4.0.0+5
 
 environment:
   sdk: '>=3.2.0 <4.0.0'
@@ -19,6 +19,8 @@ dependencies:
   audioplayers: ^6.1.0
   path_provider: ^2.1.4
   url_launcher: ^6.3.1
+  geolocator: ^13.0.1
+  share_plus: ^10.1.2
 
 flutter:
   uses-material-design: true
