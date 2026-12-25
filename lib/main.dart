@@ -88,8 +88,7 @@ class _TranslatorHomeState extends State<TranslatorHome> {
   Future<String> _translate(String text, bool fromEn) async {
     try {
       final pair = fromEn ? 'en|ru' : 'ru|en';
-      final host = 'api.mymemory.translated.net';
-      final uri = Uri.https(host, '/get', {'q': text, 'langpair': pair});
+      final uri = Uri.https('api.mymemory.translated.net', '/get', {'q': text, 'langpair': pair});
       final res = await http.get(uri);
       final data = jsonDecode(res.body);
       return data['responseData']['translatedText'] ?? 'Ошибка перевода';
@@ -148,7 +147,6 @@ class _TranslatorHomeState extends State<TranslatorHome> {
       },
     );
   }
-
   void _openPalette() {
     showModalBottomSheet(
       context: context,
@@ -220,12 +218,12 @@ class _TranslatorHomeState extends State<TranslatorHome> {
               const SizedBox(height: 12),
               Text('Скорость Англ: ${_enRate.toStringAsFixed(1)}'),
               Slider(value: _enRate, min: 0.2, max: 1.0, onChanged: (v) { setM(() => _enRate = v); setState(() => _enRate = v); _saveSettings(); }),
-              Text('Тон Англ (ниже = мужской, выше = женский): ${_enPitch.toStringAsFixed(1)}'),
+              Text('Тон Англ: ${_enPitch.toStringAsFixed(1)}'),
               Slider(value: _enPitch, min: 0.5, max: 1.5, onChanged: (v) { setM(() => _enPitch = v); setState(() => _enPitch = v); _saveSettings(); }),
               const Divider(),
               Text('Скорость Русс: ${_ruRate.toStringAsFixed(1)}'),
               Slider(value: _ruRate, min: 0.2, max: 1.0, onChanged: (v) { setM(() => _ruRate = v); setState(() => _ruRate = v); _saveSettings(); }),
-              Text('Тон Русс (ниже = мужской, выше = женский): ${_ruPitch.toStringAsFixed(1)}'),
+              Text('Тон Русс: ${_ruPitch.toStringAsFixed(1)}'),
               Slider(value: _ruPitch, min: 0.5, max: 1.5, onChanged: (v) { setM(() => _ruPitch = v); setState(() => _ruPitch = v); _saveSettings(); }),
             ],
           ),
@@ -272,3 +270,76 @@ class _TranslatorHomeState extends State<TranslatorHome> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(m.orig, style: TextStyle(fontSize: 13, color: darkCard ? Colors.white70 : Colors.black54)),
+                        const SizedBox(height: 4),
+                        Text(m.trans, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: darkCard ? Colors.white : Colors.black)),
+                        IconButton(
+                          icon: Icon(Icons.volume_up, size: 20, color: darkCard ? Colors.white : Colors.black87),
+                          onPressed: () => _speak(m.trans, !m.isEn),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.all(10),
+            color: dark ? Colors.black54 : Colors.white,
+            child: SafeArea(
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      ActionChip(
+                        label: Text(_manualIsEn ? 'EN' : 'RU'),
+                        onPressed: () => setState(() => _manualIsEn = !_manualIsEn),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: _inputCtrl,
+                          style: TextStyle(color: dark ? Colors.white : Colors.black),
+                          decoration: const InputDecoration(hintText: 'Написать текстом...', border: OutlineInputBorder()),
+                        ),
+                      ),
+                      IconButton(
+                        icon: Icon(Icons.send, color: topColor),
+                        onPressed: () {
+                          _handleText(_inputCtrl.text, _manualIsEn);
+                          _inputCtrl.clear();
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0284C7), foregroundColor: Colors.white),
+                          icon: const Icon(Icons.mic),
+                          label: const Text('Англ (A)'),
+                          onPressed: () => _listen(true),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF16A34A), foregroundColor: Colors.white),
+                          icon: const Icon(Icons.mic),
+                          label: const Text('Русс (Б)'),
+                          onPressed: () => _listen(false),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
