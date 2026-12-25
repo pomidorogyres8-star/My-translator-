@@ -109,6 +109,7 @@ class _SettingsTabState extends State<SettingsTab> {
     _nameCtrl = TextEditingController(text: widget.userName);
     _tagCtrl = TextEditingController(text: widget.userTag);
   }
+
   void _showPrivacyPolicy() {
     showDialog(
       context: context,
@@ -140,7 +141,6 @@ class _SettingsTabState extends State<SettingsTab> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        // Профиль пользователя
         Text(ru ? 'Мой профиль 👤' : 'My Profile 👤', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
         const SizedBox(height: 10),
         Row(
@@ -148,10 +148,9 @@ class _SettingsTabState extends State<SettingsTab> {
             GestureDetector(
               onTap: () async {
                 final res = await FilePicker.pickFiles(type: FileType.image);
-if (res.isNotEmpty && res.first.path != null) {
-  widget.onProfileChanged(widget.userName, widget.userTag, res.first.path);
-}
-
+                if (res.isNotEmpty && res.first.path != null) {
+                  widget.onProfileChanged(widget.userName, widget.userTag, res.first.path);
+                }
               },
               child: CircleAvatar(
                 radius: 32,
@@ -184,8 +183,6 @@ if (res.isNotEmpty && res.first.path != null) {
           ],
         ),
         const Divider(height: 24),
-
-        // Язык интерфейса и приватность
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: Text(ru ? 'Язык интерфейса: Русский (выкл = English)' : 'Interface Language: English (on = Русский)'),
@@ -215,8 +212,6 @@ if (res.isNotEmpty && res.first.path != null) {
           onChanged: (v) => widget.onPrivacyChanged(widget.doNotDisturb, widget.textOnlyMode, v.trim(), ru),
         ),
         const Divider(),
-
-        // Дизайн в стиле Telegram, обои и цвет текста
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
@@ -315,8 +310,8 @@ if (res.isNotEmpty && res.first.path != null) {
                 label: Text(ru ? 'Свои обои из галереи' : 'Gallery Wallpaper'),
                 onPressed: () async {
                   final res = await FilePicker.pickFiles(type: FileType.image);
-                  if (res != null && res.files.single.path != null) {
-                    widget.onWallpaperChanged(res.files.single.path);
+                  if (res.isNotEmpty && res.first.path != null) {
+                    widget.onWallpaperChanged(res.first.path);
                   }
                 },
               ),
@@ -349,8 +344,6 @@ if (res.isNotEmpty && res.first.path != null) {
         Slider(value: widget.cornerRadius, min: 2, max: 32, onChanged: (v) => widget.onStyleChanged(v, widget.fontSize, widget.cardStyle, widget.translationFirst)),
         Slider(value: widget.fontSize, min: 13, max: 24, onChanged: (v) => widget.onStyleChanged(widget.cornerRadius, v, widget.cardStyle, widget.translationFirst)),
         const Divider(),
-
-        // Голоса с именами и пресет из файла БЕЗ API-ключа
         Text(ru ? 'Голоса и Офлайн-база 🎙' : 'Voices & Offline 🎙', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
         if (widget.enVoices.isNotEmpty)
           DropdownButton<String>(
@@ -372,8 +365,8 @@ if (res.isNotEmpty && res.first.path != null) {
           radius: widget.cornerRadius,
           onTap: () async {
             final picked = await FilePicker.pickFiles(type: FileType.any);
-            if (picked == null || picked.files.single.path == null) return;
-            final profile = await DuskayServices.createLocalVoiceProfile(picked.files.single.path!);
+            if (picked.isEmpty || picked.first.path == null) return;
+            final profile = await DuskayServices.createLocalVoiceProfile(picked.first.path!);
             if (profile != null) {
               setState(() => _statusMsg = '${ru ? "Создан пресет голоса" : "Voice preset created"}: ${profile['name']}');
               widget.onLocalVoiceChanged(profile['name'], profile['pitch'], profile['rate'], true);
@@ -411,8 +404,6 @@ if (res.isNotEmpty && res.first.path != null) {
           ),
         ),
         const Divider(),
-
-        // Бэкап, сброс настроек, политика и письмо автору
         Row(
           children: [
             Expanded(
