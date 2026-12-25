@@ -1,18 +1,19 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 import 'package:flutter_tts/flutter_tts.dart';
-import 'package:http/http.dart' as http;
 import 'package:google_mlkit_translation/google_mlkit_translation.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:audioplayers/audioplayers.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:share_plus/share_plus.dart';
 import 'models.dart';
 import 'dialogs.dart';
 import 'services.dart';
+import 'in_app_screens.dart';
+import 'stickers_rewards.dart';
 import 'calls_tab.dart';
 import 'dict_tab.dart';
 import 'settings_tab.dart';
@@ -37,29 +38,36 @@ class _DuskayAppState extends State<DuskayApp> {
   String _pinCode = '';
   final TextEditingController _pinEnterCtrl = TextEditingController();
 
-  // Дизайн и режимы
-  Color bgColor = const Color(0xFFF4F6F9);
-  Color enBubble = const Color(0xFFE0F2FE);
-  Color ruBubble = const Color(0xFFDCFCE7);
-  Color topColor = const Color(0xFF6D28D9);
+  bool isRu = true;
+  String userName = 'Duskay User';
+  String userTag = '@duskay';
+  String? avatarPath;
+
+  Color bgColor = const Color(0xFFE7EBF0);
+  Color enBubble = const Color(0xFFFFFFFF);
+  Color ruBubble = const Color(0xFFEEFFDE);
+  Color topColor = const Color(0xFF517DA2);
+  Color textColor = const Color(0xFF111827);
+  String? wallpaperPath;
   double cornerRadius = 18.0;
   double fontSize = 16.0;
   int cardStyle = 0;
   bool translationFirst = false;
   bool doNotDisturb = false;
   bool textOnlyMode = false;
-  int translateMode = 0; // 0..4 (Режимы 1-5)
+  int translateMode = 0;
+  int translateEngine = 0;
 
-  // Перемещение кнопок (Stack/Positioned)
+  bool _ambientMode = false;
+  String _ambientLive = '';
+
   bool _dragMode = false;
   Offset _enBtnPos = Offset.zero;
   Offset _ruBtnPos = Offset.zero;
   Offset _inputPos = Offset.zero;
 
-  // Речь, озвучка, плеер
   final SpeechToText _speech = SpeechToText();
   final FlutterTts _tts = FlutterTts();
-  final AudioPlayer _player = AudioPlayer();
   final TextEditingController _inputCtrl = TextEditingController();
 
   final List<ChatMessage> _messages = [];
@@ -81,9 +89,10 @@ class _DuskayAppState extends State<DuskayApp> {
   double _enRate = 0.5;
   double _ruRate = 0.5;
 
-  String _elevenApiKey = '';
-  String? _clonedVoiceId;
-  bool _useClonedVoice = false;
+  String? _localVoiceName;
+  double _localVoicePitch = 1.0;
+  double _localVoiceRate = 0.5;
+  bool _useLocalVoice = false;
 
   bool _offlineDownloaded = false;
   bool _isDownloadingOffline = false;
@@ -115,7 +124,6 @@ class _DuskayAppState extends State<DuskayApp> {
   @override
   void dispose() {
     _syncTimer?.cancel();
-    _player.dispose();
     _enToRuOffline.close();
     _ruToEnOffline.close();
     super.dispose();
@@ -126,6 +134,9 @@ class _DuskayAppState extends State<DuskayApp> {
       onStatus: (s) {
         if ((s == 'done' || s == 'notListening') && mounted) {
           setState(() => _isListening = false);
+          if (_ambientMode) {
+            Future.delayed(const Duration(milliseconds: 300), _runAmbientCycle);
+          }
         }
       },
       onError: (_) {
@@ -133,13 +144,21 @@ class _DuskayAppState extends State<DuskayApp> {
       },
     );
   }
+
   Future<void> _loadAll() async {
     final p = await SharedPreferences.getInstance();
     setState(() {
+      isRu = p.getBool('isRu') ?? true;
+      userName = p.getString('userName') ?? 'Duskay User';
+      userTag = p.getString('userTag') ?? '@duskay';
+      avatarPath = p.getString('avatarPath');
+      wallpaperPath = p.getString('wallpaperPath');
+
       bgColor = Color(p.getInt('bg') ?? bgColor.toARGB32());
       enBubble = Color(p.getInt('en') ?? enBubble.toARGB32());
       ruBubble = Color(p.getInt('ru') ?? ruBubble.toARGB32());
       topColor = Color(p.getInt('top') ?? topColor.toARGB32());
+      textColor = Color(p.getInt('txtCol') ?? textColor.toARGB32());
       cornerRadius = p.getDouble('radius') ?? 18.0;
       fontSize = p.getDouble('fontSize') ?? 16.0;
       cardStyle = p.getInt('cardStyle') ?? 0;
@@ -147,6 +166,7 @@ class _DuskayAppState extends State<DuskayApp> {
       doNotDisturb = p.getBool('dnd') ?? false;
       textOnlyMode = p.getBool('textOnly') ?? false;
       translateMode = p.getInt('transMode') ?? 0;
+      translateEngine = p.getInt('transEngine') ?? 0;
       _pinCode = p.getString('pinCode') ?? '';
       if (_pinCode.isNotEmpty) _unlocked = false;
 
@@ -154,9 +174,10 @@ class _DuskayAppState extends State<DuskayApp> {
       _ruRate = p.getDouble('ruRate') ?? 0.5;
       _selectedEnVoice = p.getString('enVoice');
       _selectedRuVoice = p.getString('ruVoice');
-      _elevenApiKey = p.getString('elevenKey') ?? '';
-      _clonedVoiceId = p.getString('clonedId');
-      _useClonedVoice = p.getBool('useClone') ?? false;
+      _localVoiceName = p.getString('locVName');
+      _localVoicePitch = p.getDouble('locVPitch') ?? 1.0;
+      _localVoiceRate = p.getDouble('locVRate') ?? 0.5;
+      _useLocalVoice = p.getBool('useLocV') ?? false;
       _notes = p.getString('notes') ?? '';
       _totalWords = p.getInt('totalWords') ?? 0;
 
@@ -172,13 +193,11 @@ class _DuskayAppState extends State<DuskayApp> {
           _seenIds.add(m.id);
         }
       }
-
       final favStr = p.getString('favorites');
       if (favStr != null && favStr.isNotEmpty) {
         final List dec = jsonDecode(favStr);
         _favorites.addAll(dec.map((e) => ChatMessage.fromJson(e)));
       }
-
       final callStr = p.getString('callHistory');
       if (callStr != null && callStr.isNotEmpty) {
         final List dec = jsonDecode(callStr);
@@ -186,13 +205,27 @@ class _DuskayAppState extends State<DuskayApp> {
       }
     });
   }
-
   Future<void> _saveAll() async {
     final p = await SharedPreferences.getInstance();
+    await p.setBool('isRu', isRu);
+    await p.setString('userName', userName);
+    await p.setString('userTag', userTag);
+    if (avatarPath != null) {
+      await p.setString('avatarPath', avatarPath!);
+    } else {
+      await p.remove('avatarPath');
+    }
+    if (wallpaperPath != null) {
+      await p.setString('wallpaperPath', wallpaperPath!);
+    } else {
+      await p.remove('wallpaperPath');
+    }
+
     await p.setInt('bg', bgColor.toARGB32());
     await p.setInt('en', enBubble.toARGB32());
     await p.setInt('ru', ruBubble.toARGB32());
     await p.setInt('top', topColor.toARGB32());
+    await p.setInt('txtCol', textColor.toARGB32());
     await p.setDouble('radius', cornerRadius);
     await p.setDouble('fontSize', fontSize);
     await p.setInt('cardStyle', cardStyle);
@@ -200,14 +233,16 @@ class _DuskayAppState extends State<DuskayApp> {
     await p.setBool('dnd', doNotDisturb);
     await p.setBool('textOnly', textOnlyMode);
     await p.setInt('transMode', translateMode);
+    await p.setInt('transEngine', translateEngine);
     await p.setString('pinCode', _pinCode);
     await p.setDouble('enRate', _enRate);
     await p.setDouble('ruRate', _ruRate);
     if (_selectedEnVoice != null) await p.setString('enVoice', _selectedEnVoice!);
     if (_selectedRuVoice != null) await p.setString('ruVoice', _selectedRuVoice!);
-    await p.setString('elevenKey', _elevenApiKey);
-    if (_clonedVoiceId != null) await p.setString('clonedId', _clonedVoiceId!);
-    await p.setBool('useClone', _useClonedVoice);
+    if (_localVoiceName != null) await p.setString('locVName', _localVoiceName!);
+    await p.setDouble('locVPitch', _localVoicePitch);
+    await p.setDouble('locVRate', _localVoiceRate);
+    await p.setBool('useLocV', _useLocalVoice);
     await p.setString('notes', _notes);
     await p.setInt('totalWords', _totalWords);
     await p.setDouble('enDx', _enBtnPos.dx);
@@ -224,7 +259,45 @@ class _DuskayAppState extends State<DuskayApp> {
     await p.setString('favorites', jsonEncode(_favorites.map((m) => m.toJson()).toList()));
     await p.setString('callHistory', jsonEncode(_callHistory.map((c) => c.toJson()).toList()));
   }
+
+  Future<void> _resetAllSettings() async {
+    final p = await SharedPreferences.getInstance();
+    await p.clear();
+    setState(() {
+      isRu = true;
+      userName = 'Duskay User';
+      userTag = '@duskay';
+      avatarPath = null;
+      wallpaperPath = null;
+      bgColor = const Color(0xFFE7EBF0);
+      enBubble = const Color(0xFFFFFFFF);
+      ruBubble = const Color(0xFFEEFFDE);
+      topColor = const Color(0xFF517DA2);
+      textColor = const Color(0xFF111827);
+      cornerRadius = 18.0;
+      fontSize = 16.0;
+      cardStyle = 0;
+      translationFirst = false;
+      doNotDisturb = false;
+      textOnlyMode = false;
+      translateMode = 0;
+      translateEngine = 0;
+      _pinCode = '';
+      _useLocalVoice = false;
+      _localVoiceName = null;
+      _enBtnPos = Offset.zero;
+      _ruBtnPos = Offset.zero;
+      _inputPos = Offset.zero;
+      _messages.clear();
+      _favorites.clear();
+      _callHistory.clear();
+      _seenIds.clear();
+    });
+  }
   Future<void> _initVoices() async {
+    const enNames = ['Alex (США)', 'Emma (Британия)', 'Liam (Диктор)', 'Sophia (Мягкий)', 'Noah (Чёткий)', 'Olivia (Студия)'];
+    const ruNames = ['Дмитрий (Бас)', 'Алиса (Мягкий)', 'Максим (Чёткий)', 'Елена (Диктор)', 'Артём (Живой)', 'Виктория (Студия)'];
+
     final raw = await _tts.getVoices;
     if (raw is List) {
       final enList = <Map<String, String>>[];
@@ -234,10 +307,9 @@ class _DuskayAppState extends State<DuskayApp> {
           final name = v['name']?.toString() ?? '';
           final locale = v['locale']?.toString().toLowerCase() ?? '';
           if (locale.startsWith('en') && enList.length < 6) {
-            final tag = locale.contains('gb') ? 'UK' : 'US';
-            enList.add({'name': name, 'locale': v['locale'].toString(), 'label': 'Англ Голос ${enList.length + 1} ($tag)'});
+            enList.add({'name': name, 'locale': v['locale'].toString(), 'label': enNames[enList.length]});
           } else if (locale.startsWith('ru') && ruList.length < 6) {
-            ruList.add({'name': name, 'locale': v['locale'].toString(), 'label': 'Русс Голос ${ruList.length + 1}'});
+            ruList.add({'name': name, 'locale': v['locale'].toString(), 'label': ruNames[ruList.length]});
           }
         }
       }
@@ -258,15 +330,15 @@ class _DuskayAppState extends State<DuskayApp> {
     if (_offlineDownloaded || _isDownloadingOffline) return;
     setState(() {
       _isDownloadingOffline = true;
-      _status = 'Скачиваю офлайн-базу (~60 МБ)...';
+      _status = isRu ? 'Скачиваю офлайн-базу (~60 МБ)...' : 'Downloading offline (~60 MB)...';
     });
     try {
-      await _modelManager.downloadModel(TranslateLanguage.english.bcpCode);
-      await _modelManager.downloadModel(TranslateLanguage.russian.bcpCode);
+      await _modelManager.downloadModel(TranslateLanguage.english.bcpCode, isWifiRequired: false);
+      await _modelManager.downloadModel(TranslateLanguage.russian.bcpCode, isWifiRequired: false);
       await _checkOfflineModels();
-      setState(() => _status = 'Офлайн-база готова');
-    } catch (_) {
-      setState(() => _status = 'Ошибка загрузки офлайн-базы');
+      setState(() => _status = isRu ? 'Офлайн-база готова ✔' : 'Offline ready ✔');
+    } catch (e) {
+      setState(() => _status = '${isRu ? "Ошибка скачивания" : "Download error"}: $e');
     } finally {
       setState(() => _isDownloadingOffline = false);
     }
@@ -275,26 +347,16 @@ class _DuskayAppState extends State<DuskayApp> {
   Future<String> _smartTranslate(String text, bool fromEn) async {
     final prepared = DuskayServices.applyStylePreprocess(text, translateMode);
     if (prepared.isEmpty) return text;
+    final sl = fromEn ? 'en' : 'ru';
+    final tl = fromEn ? 'ru' : 'en';
 
-    try {
-      final sl = fromEn ? 'en' : 'ru';
-      final tl = fromEn ? 'ru' : 'en';
-      final host = ['translate', 'googleapis', 'com'].join('.');
-      final uri = Uri.https(host, '/translate_a/single', {
-        'client': 'gtx',
-        'sl': sl,
-        'tl': tl,
-        'dt': 't',
-        'q': prepared,
-      });
-      final res = await http.get(uri).timeout(const Duration(seconds: 5));
-      if (res.statusCode == 200) {
-        final data = jsonDecode(res.body);
-        final parts = data[0] as List;
-        final rawTrans = parts.map((e) => e[0].toString()).join('');
-        return DuskayServices.applyStylePostprocess(rawTrans, translateMode, !fromEn);
-      }
-    } catch (_) {}
+    if (translateEngine == 0) {
+      final g = await DuskayServices.translateGoogle(prepared, sl, tl);
+      if (g != null && g.isNotEmpty) return DuskayServices.applyStylePostprocess(g, translateMode, !fromEn);
+    } else if (translateEngine == 1) {
+      final m = await DuskayServices.translateMyMemory(prepared, sl, tl);
+      if (m != null && m.isNotEmpty) return DuskayServices.applyStylePostprocess(m, translateMode, !fromEn);
+    }
 
     if (_offlineDownloaded) {
       final off = fromEn
@@ -302,26 +364,13 @@ class _DuskayAppState extends State<DuskayApp> {
           : await _ruToEnOffline.translateText(prepared);
       return DuskayServices.applyStylePostprocess(off, translateMode, !fromEn);
     }
-    return 'Нет сети (скачайте офлайн-базу в настройках)';
+
+    final fallback = await DuskayServices.translateGoogle(prepared, sl, tl);
+    return fallback ?? (isRu ? 'Нет сети (скачайте офлайн-базу)' : 'No internet');
   }
   Future<void> _speak(String text, bool speakEn, {bool slow = false}) async {
     if (doNotDisturb && !slow) return;
     await _tts.stop();
-    await _player.stop();
-
-    if (_useClonedVoice && _elevenApiKey.isNotEmpty && _clonedVoiceId != null && !slow) {
-      setState(() => _status = 'Озвучиваю твоим голосом...');
-      final path = await DuskayServices.synthesizeClonedVoice(
-        apiKey: _elevenApiKey,
-        voiceId: _clonedVoiceId!,
-        text: text,
-      );
-      setState(() => _status = _roomCode != null ? 'Комната $_roomCode' : 'Онлайн • Готов');
-      if (path != null) {
-        await _player.play(DeviceFileSource(path));
-        return;
-      }
-    }
 
     await _tts.setLanguage(speakEn ? 'en-US' : 'ru-RU');
     final voiceName = speakEn ? _selectedEnVoice : _selectedRuVoice;
@@ -332,9 +381,12 @@ class _DuskayAppState extends State<DuskayApp> {
         await _tts.setVoice({'name': found.first['name']!, 'locale': found.first['locale']!});
       }
     }
-    final baseRate = speakEn ? _enRate : _ruRate;
+
+    final baseRate = _useLocalVoice ? _localVoiceRate : (speakEn ? _enRate : _ruRate);
+    final basePitch = _useLocalVoice ? _localVoicePitch : 1.0;
+
     await _tts.setSpeechRate(slow ? baseRate * 0.65 : baseRate);
-    await _tts.setPitch(1.0);
+    await _tts.setPitch(basePitch);
     await _tts.speak(text);
   }
 
@@ -343,8 +395,8 @@ class _DuskayAppState extends State<DuskayApp> {
     setState(() {
       _roomCode = code;
       _iAmEnglishSide = isEnglishSide;
-      _peerStatus = 'В сети • Комната $code';
-      _status = 'Комната $code (${isEnglishSide ? "EN" : "RU"})';
+      _peerStatus = isRu ? 'В сети • Комната $code' : 'Online • Room $code';
+      _status = '${isRu ? "Комната" : "Room"} $code';
       _tabIndex = 0;
     });
 
@@ -362,7 +414,7 @@ class _DuskayAppState extends State<DuskayApp> {
               final msg = ChatMessage.fromJson(item);
               setState(() {
                 _messages.add(msg);
-                _peerStatus = 'Активен только что';
+                _peerStatus = isRu ? 'Активен только что' : 'Active just now';
               });
               _saveLists();
               if (msg.isEn != _iAmEnglishSide && msg.type == 'text') {
@@ -388,7 +440,7 @@ class _DuskayAppState extends State<DuskayApp> {
     if (text.trim().isEmpty) return;
     setState(() {
       _liveWords = '';
-      _status = 'Перевожу...';
+      _status = isRu ? 'Перевожу...' : 'Translating...';
     });
 
     final translated = (type == 'text') ? await _smartTranslate(text, isEn) : text;
@@ -400,7 +452,7 @@ class _DuskayAppState extends State<DuskayApp> {
     setState(() {
       _messages.add(msg);
       _totalWords += wordsCount;
-      _status = _roomCode != null ? 'Комната $_roomCode' : 'Онлайн • Готов';
+      _status = _roomCode != null ? '${isRu ? "Комната" : "Room"} $_roomCode' : (isRu ? 'Онлайн • Готов' : 'Online • Ready');
     });
 
     await _saveAll();
@@ -411,13 +463,37 @@ class _DuskayAppState extends State<DuskayApp> {
     }
   }
 
+  Future<void> _runAmbientCycle() async {
+    if (!_ambientMode || !_speechReady) return;
+    setState(() => _isListening = true);
+    _speech.listen(
+      localeId: 'en_US',
+      listenOptions: SpeechListenOptions(partialResults: true),
+      onResult: (res) async {
+        if (res.recognizedWords.isNotEmpty) {
+          final tr = await _smartTranslate(res.recognizedWords, true);
+          if (mounted) setState(() => _ambientLive = '${res.recognizedWords}\n→ $tr');
+        }
+      },
+    );
+  }
+
   Future<void> _listen(bool isEn) async {
+    if (_ambientMode) {
+      setState(() {
+        _ambientMode = false;
+        _ambientLive = '';
+      });
+      await _speech.stop();
+      return;
+    }
+
     if (_isListening) {
       await _speech.stop();
       setState(() {
         _isListening = false;
         _liveWords = '';
-        _status = 'Онлайн • Готов';
+        _status = isRu ? 'Онлайн • Готов' : 'Online • Ready';
       });
       return;
     }
@@ -425,7 +501,7 @@ class _DuskayAppState extends State<DuskayApp> {
     if (!_speechReady) {
       _speechReady = await _speech.initialize();
       if (!_speechReady) {
-        setState(() => _status = 'Нет доступа к микрофону');
+        setState(() => _status = isRu ? 'Нет доступа к микрофону' : 'No mic access');
         return;
       }
     }
@@ -434,7 +510,7 @@ class _DuskayAppState extends State<DuskayApp> {
       _isListening = true;
       _listeningEn = isEn;
       _liveWords = '';
-      _status = isEn ? 'Слушаю английский...' : 'Слушаю русский...';
+      _status = isEn ? (isRu ? 'Слушаю английский...' : 'Listening EN...') : (isRu ? 'Слушаю русский...' : 'Listening RU...');
     });
 
     _speech.listen(
@@ -450,61 +526,80 @@ class _DuskayAppState extends State<DuskayApp> {
     );
   }
   void _showAttachmentMenu() {
-    final stickers = ['👋', '👍', '❤️', '😂', '🙏', '🔥', '🎉', '🤝'];
     showModalBottomSheet(
       context: context,
       builder: (ctx) => Padding(
         padding: const EdgeInsets.all(16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Стикеры и Эмодзи 😊', style: TextStyle(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 12,
-              children: stickers.map((s) => GestureDetector(
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      _handleText(s, _manualIsEn, type: 'sticker');
-                    },
-                    child: Text(s, style: const TextStyle(fontSize: 30)),
-                  )).toList(),
-            ),
-            const Divider(),
-            ListTile(
-              leading: Icon(Icons.attach_file, color: topColor),
-              title: const Text('Отправить фото, аудио или документ'),
-              onTap: () async {
-                Navigator.pop(ctx);
-                final res = await FilePicker.platform.pickFiles();
-                if (res != null && res.files.single.name.isNotEmpty) {
-                  _handleText('📎 Файл: ${res.files.single.name}', _manualIsEn, type: 'file', extra: res.files.single.path);
-                }
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.location_on, color: Colors.red),
-              title: const Text('Отправить мою геолокацию (по согласию)'),
-              onTap: () async {
-                Navigator.pop(ctx);
-                setState(() => _status = 'Определяю координаты...');
-                final link = await DuskayServices.getCurrentLocationLink();
-                setState(() => _status = 'Онлайн • Готов');
-                if (link != null) {
-                  _handleText('📍 Моя геолокация на карте', _manualIsEn, type: 'location', extra: link);
-                }
-              },
-            ),
-            ListTile(
-              leading: Icon(Icons.chat_bubble_outline, color: topColor),
-              title: const Text('Шпаргалка быстрых фраз'),
-              onTap: () {
-                Navigator.pop(ctx);
-                showQuickPhrasesSheet(context: context, onSelect: (txt, isEn) => _handleText(txt, isEn));
-              },
-            ),
-          ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(isRu ? 'Стикеры Lil Duskydemise 🪽' : 'Lil Duskydemise Stickers 🪽', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 82,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: duskydemiseStickers.map((st) {
+                    bool unlocked = true;
+                    if (st.id == 'prem_seraph') unlocked = _messages.length >= 20;
+                    if (st.id == 'prem_voice') unlocked = _callHistory.isNotEmpty;
+                    if (st.id == 'prem_scholar') unlocked = _favorites.length >= 5;
+
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 10),
+                      child: GestureDetector(
+                        onTap: () {
+                          if (!unlocked) {
+                            Navigator.pop(ctx);
+                            setState(() => _tabIndex = 3);
+                            return;
+                          }
+                          Navigator.pop(ctx);
+                          _handleText('${st.badge} ${st.title}', _manualIsEn, type: 'sticker');
+                        },
+                        child: LilAngelStickerCard(item: st, unlocked: unlocked, size: 76),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+              const Divider(),
+              ListTile(
+                leading: Icon(Icons.photo_library, color: topColor),
+                title: Text(isRu ? 'Галерея / Файлы / Аудио' : 'Gallery / Files / Audio'),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  final res = await FilePicker.platform.pickFiles(type: FileType.any);
+                  if (res != null && res.files.single.name.isNotEmpty) {
+                    _handleText('📎 ${res.files.single.name}', _manualIsEn, type: 'file', extra: res.files.single.path);
+                  }
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.location_on, color: Colors.red),
+                title: Text(isRu ? 'Геолокация на карте (внутри Duskay)' : 'In-App Location Map'),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  setState(() => _status = isRu ? 'Определяю координаты...' : 'Getting location...');
+                  final coords = await DuskayServices.getCoordinates();
+                  setState(() => _status = isRu ? 'Онлайн • Готов' : 'Online • Ready');
+                  if (coords != null) {
+                    _handleText(isRu ? '📍 Моя геолокация' : '📍 My Location', _manualIsEn, type: 'location', extra: coords);
+                  }
+                },
+              ),
+              ListTile(
+                leading: Icon(Icons.chat_bubble_outline, color: topColor),
+                title: Text(isRu ? 'Быстрые фразы' : 'Quick Phrases'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  showQuickPhrasesSheet(context: context, onSelect: (txt, isEn) => _handleText(txt, isEn));
+                },
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -519,14 +614,14 @@ class _DuskayAppState extends State<DuskayApp> {
   }) {
     return Positioned(
       left: pos.dx.clamp(8.0, maxW),
-      top: pos.dy.clamp(75.0, maxH),
+      top: pos.dy.clamp(90.0, maxH),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onPanUpdate: _dragMode
             ? (d) {
                 onMove(Offset(
                   (pos.dx + d.delta.dx).clamp(8.0, maxW),
-                  (pos.dy + d.delta.dy).clamp(75.0, maxH),
+                  (pos.dy + d.delta.dy).clamp(90.0, maxH),
                 ));
               }
             : null,
@@ -544,7 +639,10 @@ class _DuskayAppState extends State<DuskayApp> {
     );
   }
   Widget _buildChatPage(double w, double h, bool dark) {
-    final modeNames = ['1. Разговорный', '2. Дружеский', '3. Деловой', '4. Краткий', '5. Дословный'];
+    final modeNames = isRu
+        ? ['1. Разговорный', '2. Дружеский', '3. Деловой', '4. Краткий', '5. Дословный']
+        : ['1. Casual', '2. Friendly', '3. Formal', '4. Brief', '5. Literal'];
+    final engines = ['Google AI', 'MyMemory', isRu ? 'Офлайн' : 'Offline'];
 
     final defInput = Offset(12, h - (textOnlyMode ? 72 : 136));
     final defEn = Offset(12, h - 68);
@@ -556,32 +654,79 @@ class _DuskayAppState extends State<DuskayApp> {
 
     return Stack(
       children: [
+        if (wallpaperPath != null && File(wallpaperPath!).existsSync())
+          Positioned.fill(
+            child: Image.file(File(wallpaperPath!), fit: BoxFit.cover),
+          ),
+
         Column(
           children: [
-            // Панель выбора 5 режимов перевода (1..5)
             SizedBox(
               height: 40,
-              child: ListView.builder(
+              child: ListView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 12),
-                itemCount: 5,
-                itemBuilder: (ctx, i) {
-                  final sel = translateMode == i;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: ChoiceChip(
-                      label: Text(modeNames[i], style: TextStyle(fontSize: 12, color: sel ? Colors.white : null)),
-                      selected: sel,
-                      selectedColor: topColor,
-                      onSelected: (_) {
-                        setState(() => translateMode = i);
-                        _saveAll();
-                      },
-                    ),
-                  );
-                },
+                children: [
+                  ActionChip(
+                    avatar: const Icon(Icons.bolt, size: 16),
+                    label: Text(engines[translateEngine], style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                    onPressed: () {
+                      setState(() => translateEngine = (translateEngine + 1) % 3);
+                      _saveAll();
+                    },
+                  ),
+                  const SizedBox(width: 6),
+                  ...List.generate(5, (i) {
+                    final sel = translateMode == i;
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ChoiceChip(
+                        label: Text(modeNames[i], style: TextStyle(fontSize: 12, color: sel ? Colors.white : null)),
+                        selected: sel,
+                        selectedColor: topColor,
+                        onSelected: (_) {
+                          setState(() => translateMode = i);
+                          _saveAll();
+                        },
+                      ),
+                    );
+                  }),
+                ],
               ),
             ),
+
+            if (_ambientMode)
+              Container(
+                margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.black87,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: Colors.amber, width: 1.5),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.hearing, color: Colors.amber),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _ambientLive.isEmpty ? (isRu ? 'Слушаю окружение / динамик...' : 'Listening to ambient audio...') : _ambientLive,
+                        style: const TextStyle(color: Colors.white, fontSize: 12),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close, color: Colors.white),
+                      onPressed: () async {
+                        setState(() {
+                          _ambientMode = false;
+                          _ambientLive = '';
+                        });
+                        await _speech.stop();
+                      },
+                    ),
+                  ],
+                ),
+              ),
 
             if (_dragMode)
               Container(
@@ -591,7 +736,7 @@ class _DuskayAppState extends State<DuskayApp> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('Тяни кнопки пальцем ✥', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.black87)),
+                    Text(isRu ? 'Тяни кнопки пальцем ✥' : 'Drag buttons ✥', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.black87)),
                     Row(
                       children: [
                         TextButton(
@@ -603,14 +748,14 @@ class _DuskayAppState extends State<DuskayApp> {
                             });
                             _saveAll();
                           },
-                          child: const Text('Сброс'),
+                          child: Text(isRu ? 'Сброс' : 'Reset'),
                         ),
                         ElevatedButton(
                           onPressed: () {
                             setState(() => _dragMode = false);
                             _saveAll();
                           },
-                          child: const Text('Готово'),
+                          child: Text(isRu ? 'Готово' : 'Done'),
                         ),
                       ],
                     ),
@@ -622,8 +767,8 @@ class _DuskayAppState extends State<DuskayApp> {
               Container(
                 margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(color: topColor.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
-                child: Text('🎙 $_liveWords', style: TextStyle(fontStyle: FontStyle.italic, color: dark ? Colors.white : Colors.black87)),
+                decoration: BoxDecoration(color: topColor.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(12)),
+                child: Text('🎙 $_liveWords', style: TextStyle(fontStyle: FontStyle.italic, color: textColor)),
               ),
 
             Expanded(
@@ -633,21 +778,31 @@ class _DuskayAppState extends State<DuskayApp> {
                 itemBuilder: (ctx, i) {
                   final m = _messages[i];
                   final baseCard = m.isEn ? enBubble : ruBubble;
-                  final darkCard = cardStyle == 0 ? baseCard.computeLuminance() < 0.4 : dark;
                   final isFav = _favorites.any((f) => f.id == m.id);
 
                   BoxDecoration cardDeco;
                   if (cardStyle == 1) {
                     cardDeco = BoxDecoration(
-                      color: baseCard.withValues(alpha: 0.35),
+                      color: baseCard.withValues(alpha: 0.45),
                       borderRadius: BorderRadius.circular(cornerRadius),
                       border: Border.all(color: baseCard, width: 1.5),
                     );
                   } else if (cardStyle == 2) {
                     cardDeco = BoxDecoration(
-                      color: Colors.transparent,
+                      color: Colors.black.withValues(alpha: 0.25),
                       borderRadius: BorderRadius.circular(cornerRadius),
-                      border: Border.all(color: baseCard, width: 2.2),
+                      border: Border.all(color: topColor, width: 2.2),
+                      boxShadow: [BoxShadow(color: topColor.withValues(alpha: 0.35), blurRadius: 8)],
+                    );
+                  } else if (cardStyle == 3) {
+                    cardDeco = BoxDecoration(
+                      gradient: LinearGradient(colors: [baseCard, topColor.withValues(alpha: 0.35)]),
+                      borderRadius: BorderRadius.circular(cornerRadius),
+                    );
+                  } else if (cardStyle == 4) {
+                    cardDeco = BoxDecoration(
+                      color: baseCard.withValues(alpha: 0.85),
+                      border: Border(left: BorderSide(color: topColor, width: 5)),
                     );
                   } else {
                     cardDeco = BoxDecoration(
@@ -671,14 +826,14 @@ class _DuskayAppState extends State<DuskayApp> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           if (m.type == 'sticker')
-                            Text(m.orig, style: const TextStyle(fontSize: 40))
+                            Text(m.orig, style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold))
                           else ...[
                             Text(
                               topText,
                               style: TextStyle(
                                 fontSize: translationFirst ? fontSize : fontSize - 3,
                                 fontWeight: translationFirst ? FontWeight.bold : FontWeight.normal,
-                                color: darkCard ? Colors.white : Colors.black87,
+                                color: textColor,
                               ),
                             ),
                             if (m.type == 'text') ...[
@@ -688,7 +843,7 @@ class _DuskayAppState extends State<DuskayApp> {
                                 style: TextStyle(
                                   fontSize: translationFirst ? fontSize - 3 : fontSize,
                                   fontWeight: translationFirst ? FontWeight.normal : FontWeight.bold,
-                                  color: darkCard ? Colors.white : Colors.black,
+                                  color: textColor,
                                 ),
                               ),
                             ],
@@ -696,24 +851,33 @@ class _DuskayAppState extends State<DuskayApp> {
                           if (m.type == 'location' && m.extra != null)
                             TextButton.icon(
                               icon: const Icon(Icons.map, color: Colors.red),
-                              label: const Text('Открыть точку на карте'),
-                              onPressed: () => launchUrl(Uri.parse(m.extra!), mode: LaunchMode.externalApplication),
+                              label: Text(isRu ? 'Открыть карту внутри Duskay' : 'Open In-App Map'),
+                              onPressed: () {
+                                final parts = m.extra!.split(',');
+                                if (parts.length == 2) {
+                                  final lat = double.tryParse(parts[0]) ?? 0;
+                                  final lng = double.tryParse(parts[1]) ?? 0;
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(builder: (_) => InAppMapScreen(lat: lat, lng: lng, topColor: topColor)),
+                                  );
+                                }
+                              },
                             ),
                           if (m.type == 'text')
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 IconButton(
-                                  icon: Icon(Icons.volume_up, size: 20, color: darkCard ? Colors.white : Colors.black87),
+                                  icon: Icon(Icons.volume_up, size: 20, color: textColor),
                                   onPressed: () => _speak(m.trans, !m.isEn),
                                 ),
                                 IconButton(
-                                  icon: Text('0.7x', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: darkCard ? Colors.white70 : Colors.black54)),
-                                  tooltip: 'Медленно',
+                                  icon: Text('0.7x', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: textColor)),
                                   onPressed: () => _speak(m.trans, !m.isEn, slow: true),
                                 ),
                                 IconButton(
-                                  icon: Icon(isFav ? Icons.star : Icons.star_border, size: 20, color: isFav ? Colors.amber : (darkCard ? Colors.white70 : Colors.black54)),
+                                  icon: Icon(isFav ? Icons.star : Icons.star_border, size: 20, color: isFav ? Colors.amber : textColor),
                                   onPressed: () {
                                     setState(() {
                                       if (isFav) {
@@ -736,8 +900,6 @@ class _DuskayAppState extends State<DuskayApp> {
             ),
           ],
         ),
-
-        // Перемещаемая панель ввода
         _positionedControl(
           pos: curInput,
           maxW: 24.0,
@@ -767,7 +929,7 @@ class _DuskayAppState extends State<DuskayApp> {
                   child: TextField(
                     controller: _inputCtrl,
                     style: TextStyle(color: dark ? Colors.white : Colors.black),
-                    decoration: const InputDecoration(hintText: 'Написать...', isDense: true, border: InputBorder.none),
+                    decoration: InputDecoration(hintText: isRu ? 'Написать...' : 'Type...', isDense: true, border: InputBorder.none),
                   ),
                 ),
                 BouncyButton(
@@ -848,7 +1010,7 @@ class _DuskayAppState extends State<DuskayApp> {
               children: [
                 Icon(Icons.lock, size: 54, color: topColor),
                 const SizedBox(height: 12),
-                const Text('Введите PIN-код Duskay', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                Text(isRu ? 'Введите PIN-код Duskay' : 'Enter Duskay PIN', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 12),
                 TextField(
                   controller: _pinEnterCtrl,
@@ -867,7 +1029,7 @@ class _DuskayAppState extends State<DuskayApp> {
                       setState(() => _unlocked = true);
                     }
                   },
-                  child: const Text('Войти', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                  child: Text(isRu ? 'Войти' : 'Unlock', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                 ),
               ],
             ),
@@ -889,13 +1051,14 @@ class _DuskayAppState extends State<DuskayApp> {
         iAmEnglishSide: _iAmEnglishSide,
         peerStatus: _peerStatus,
         callHistory: _callHistory,
+        isRu: isRu,
         onJoinRoom: _startRoomSync,
         onLeaveRoom: () {
           _syncTimer?.cancel();
           setState(() {
             _roomCode = null;
-            _peerStatus = 'Офлайн';
-            _status = 'Онлайн • Готов';
+            _peerStatus = isRu ? 'Офлайн' : 'Offline';
+            _status = isRu ? 'Онлайн • Готов' : 'Online • Ready';
           });
         },
         onAddCall: (rec) {
@@ -921,36 +1084,54 @@ class _DuskayAppState extends State<DuskayApp> {
           _saveAll();
         },
       ),
+      RewardsTab(
+        topColor: topColor,
+        cornerRadius: cornerRadius,
+        totalMessages: _messages.length,
+        totalCalls: _callHistory.length,
+        totalFavorites: _favorites.length,
+        isRu: isRu,
+      ),
       SettingsTab(
         bgColor: bgColor,
         enBubble: enBubble,
         ruBubble: ruBubble,
         topColor: topColor,
+        textColor: textColor,
+        wallpaperPath: wallpaperPath,
         cornerRadius: cornerRadius,
         fontSize: fontSize,
         cardStyle: cardStyle,
         translationFirst: translationFirst,
         doNotDisturb: doNotDisturb,
         textOnlyMode: textOnlyMode,
+        isRu: isRu,
         pinCode: _pinCode,
+        userName: userName,
+        userTag: userTag,
+        avatarPath: avatarPath,
         enVoices: _enVoices,
         ruVoices: _ruVoices,
         selectedEnVoice: _selectedEnVoice,
         selectedRuVoice: _selectedRuVoice,
         enRate: _enRate,
         ruRate: _ruRate,
-        elevenApiKey: _elevenApiKey,
-        clonedVoiceId: _clonedVoiceId,
-        useClonedVoice: _useClonedVoice,
+        localVoiceName: _localVoiceName,
+        useLocalVoice: _useLocalVoice,
         offlineDownloaded: _offlineDownloaded,
         isDownloadingOffline: _isDownloadingOffline,
-        onColorsChanged: (bg, en, ru, top) {
+        onColorsChanged: (bg, en, ru, top, txt) {
           setState(() {
             bgColor = bg;
             enBubble = en;
             ruBubble = ru;
             topColor = top;
+            textColor = txt;
           });
+          _saveAll();
+        },
+        onWallpaperChanged: (p) {
+          setState(() => wallpaperPath = p);
           _saveAll();
         },
         onStyleChanged: (rad, fnt, st, tf) {
@@ -962,11 +1143,20 @@ class _DuskayAppState extends State<DuskayApp> {
           });
           _saveAll();
         },
-        onPrivacyChanged: (dnd, to, pin) {
+        onPrivacyChanged: (dnd, to, pin, ruLang) {
           setState(() {
             doNotDisturb = dnd;
             textOnlyMode = to;
             _pinCode = pin;
+            isRu = ruLang;
+          });
+          _saveAll();
+        },
+        onProfileChanged: (nm, tg, av) {
+          setState(() {
+            userName = nm;
+            userTag = tg;
+            avatarPath = av;
           });
           _saveAll();
         },
@@ -979,11 +1169,12 @@ class _DuskayAppState extends State<DuskayApp> {
           });
           _saveAll();
         },
-        onCloneChanged: (key, id, use) {
+        onLocalVoiceChanged: (nm, pitch, rate, use) {
           setState(() {
-            _elevenApiKey = key;
-            _clonedVoiceId = id;
-            _useClonedVoice = use;
+            _localVoiceName = nm;
+            _localVoicePitch = pitch;
+            _localVoiceRate = rate;
+            _useLocalVoice = use;
           });
           _saveAll();
         },
@@ -996,14 +1187,7 @@ class _DuskayAppState extends State<DuskayApp> {
           final text = _messages.map((m) => '[${m.isEn ? "EN" : "RU"}] ${m.orig} -> ${m.trans}').join('\n');
           Share.share(text.isEmpty ? 'История чата Duskay пуста' : text);
         },
-        onClearChat: () {
-          setState(() {
-            _messages.clear();
-            _seenIds.clear();
-          });
-          _saveLists();
-        },
-        onTestSpeak: (t, en) => _speak(t, en),
+        onResetAll: _resetAllSettings,
       ),
     ];
 
@@ -1015,7 +1199,7 @@ class _DuskayAppState extends State<DuskayApp> {
           children: [
             Container(
               margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
                 color: topColor,
                 borderRadius: BorderRadius.circular(24),
@@ -1023,18 +1207,36 @@ class _DuskayAppState extends State<DuskayApp> {
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.graphic_eq, color: Colors.white, size: 22),
+                  CircleAvatar(
+                    radius: 16,
+                    backgroundColor: Colors.white24,
+                    backgroundImage: (avatarPath != null && File(avatarPath!).existsSync()) ? FileImage(File(avatarPath!)) : null,
+                    child: (avatarPath == null || !File(avatarPath!).existsSync()) ? const Icon(Icons.graphic_eq, color: Colors.white, size: 18) : null,
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(_roomCode == null ? 'Duskay' : 'Комната $_roomCode', style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
+                        Text(_roomCode == null ? '$userName ($userTag)' : '${isRu ? "Комната" : "Room"} $_roomCode', style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold), overflow: TextOverflow.ellipsis),
                         Text(_status, style: const TextStyle(color: Colors.white70, fontSize: 11), overflow: TextOverflow.ellipsis),
                       ],
                     ),
                   ),
-                  if (doNotDisturb) const Icon(Icons.notifications_off, color: Colors.amber, size: 20),
+                  IconButton(
+                    icon: Icon(_ambientMode ? Icons.hearing : Icons.hearing_disabled, color: _ambientMode ? Colors.amber : Colors.white70, size: 20),
+                    onPressed: () {
+                      setState(() {
+                        _ambientMode = !_ambientMode;
+                        _ambientLive = '';
+                      });
+                      if (_ambientMode) {
+                        _runAmbientCycle();
+                      } else {
+                        _speech.stop();
+                      }
+                    },
+                  ),
                 ],
               ),
             ),
@@ -1047,11 +1249,14 @@ class _DuskayAppState extends State<DuskayApp> {
         onTap: (i) => setState(() => _tabIndex = i),
         type: BottomNavigationBarType.fixed,
         selectedItemColor: topColor,
-        items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.chat_bubble), label: 'Чат'),
-          BottomNavigationBarItem(icon: Icon(Icons.call), label: 'Звонки'),
-          BottomNavigationBarItem(icon: Icon(Icons.book), label: 'Словарь'),
-          BottomNavigationBarItem(icon: Icon(Icons.settings), label: 'Настройки'),
+        selectedFontSize: 11,
+        unselectedFontSize: 10,
+        items: [
+          BottomNavigationBarItem(icon: const Icon(Icons.chat_bubble), label: isRu ? 'Чат' : 'Chat'),
+          BottomNavigationBarItem(icon: const Icon(Icons.call), label: isRu ? 'Звонки' : 'Calls'),
+          BottomNavigationBarItem(icon: const Icon(Icons.book), label: isRu ? 'Словарь' : 'Dict'),
+          BottomNavigationBarItem(icon: const Icon(Icons.emoji_events), label: isRu ? 'Награды' : 'Quests'),
+          BottomNavigationBarItem(icon: const Icon(Icons.settings), label: isRu ? 'Настройки' : 'Settings'),
         ],
       ),
     );
