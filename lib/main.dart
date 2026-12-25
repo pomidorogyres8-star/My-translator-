@@ -770,7 +770,6 @@ class _DuskayAppState extends State<DuskayApp> {
                 decoration: BoxDecoration(color: topColor.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(12)),
                 child: Text('🎙 $_liveWords', style: TextStyle(fontStyle: FontStyle.italic, color: textColor)),
               ),
-
             Expanded(
               child: ListView.builder(
                 padding: const EdgeInsets.fromLTRB(12, 6, 12, 165),
@@ -945,6 +944,7 @@ class _DuskayAppState extends State<DuskayApp> {
             ),
           ),
         ),
+
         if (!textOnlyMode) ...[
           _positionedControl(
             pos: curEn,
@@ -994,7 +994,6 @@ class _DuskayAppState extends State<DuskayApp> {
       ],
     );
   }
-
   @override
   Widget build(BuildContext context) {
     final dark = bgColor.computeLuminance() < 0.4;
