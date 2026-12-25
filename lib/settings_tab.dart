@@ -147,7 +147,7 @@ class _SettingsTabState extends State<SettingsTab> {
           children: [
             GestureDetector(
               onTap: () async {
-                final res = await FilePicker.platform.pickFiles(type: FileType.image);
+                final res = await FilePicker.pickFiles(type: FileType.image);
                 if (res != null && res.files.single.path != null) {
                   widget.onProfileChanged(widget.userName, widget.userTag, res.files.single.path);
                 }
@@ -313,7 +313,7 @@ class _SettingsTabState extends State<SettingsTab> {
                 icon: const Icon(Icons.wallpaper),
                 label: Text(ru ? 'Свои обои из галереи' : 'Gallery Wallpaper'),
                 onPressed: () async {
-                  final res = await FilePicker.platform.pickFiles(type: FileType.image);
+                  final res = await FilePicker.pickFiles(type: FileType.image);
                   if (res != null && res.files.single.path != null) {
                     widget.onWallpaperChanged(res.files.single.path);
                   }
@@ -370,7 +370,7 @@ class _SettingsTabState extends State<SettingsTab> {
           color: widget.topColor,
           radius: widget.cornerRadius,
           onTap: () async {
-            final picked = await FilePicker.platform.pickFiles(type: FileType.any);
+            final picked = await FilePicker.pickFiles(type: FileType.any);
             if (picked == null || picked.files.single.path == null) return;
             final profile = await DuskayServices.createLocalVoiceProfile(picked.files.single.path!);
             if (profile != null) {
