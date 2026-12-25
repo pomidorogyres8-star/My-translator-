@@ -13,6 +13,20 @@ class ChatMessage {
     required this.trans,
     required this.isEn,
   });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'orig': orig,
+        'trans': trans,
+        'isEn': isEn,
+      };
+
+  factory ChatMessage.fromJson(Map<String, dynamic> j) => ChatMessage(
+        id: j['id'].toString(),
+        orig: j['orig'].toString(),
+        trans: j['trans'].toString(),
+        isEn: j['isEn'] == true,
+      );
 }
 
 class BouncyButton extends StatefulWidget {
@@ -50,10 +64,10 @@ class _BouncyButtonState extends State<BouncyButton> {
       onTapCancel: () => setState(() => _pressed = false),
       child: AnimatedScale(
         scale: _pressed ? 0.93 : 1.0,
-        duration: const Duration(milliseconds: 90),
+        duration: const Duration(milliseconds: 80),
         curve: Curves.easeOut,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 90),
+          duration: const Duration(milliseconds: 80),
           padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
           decoration: BoxDecoration(
             color: widget.color,
@@ -62,7 +76,7 @@ class _BouncyButtonState extends State<BouncyButton> {
                 ? []
                 : [
                     BoxShadow(
-                      color: widget.color.withValues(alpha: 0.4),
+                      color: widget.color.withValues(alpha: 0.35),
                       blurRadius: 8,
                       offset: const Offset(0, 4),
                     ),
