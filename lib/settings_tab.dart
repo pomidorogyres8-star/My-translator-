@@ -148,9 +148,10 @@ class _SettingsTabState extends State<SettingsTab> {
             GestureDetector(
               onTap: () async {
                 final res = await FilePicker.pickFiles(type: FileType.image);
-                if (res != null && res.files.single.path != null) {
-                  widget.onProfileChanged(widget.userName, widget.userTag, res.files.single.path);
-                }
+if (res.isNotEmpty && res.first.path != null) {
+  widget.onProfileChanged(widget.userName, widget.userTag, res.first.path);
+}
+
               },
               child: CircleAvatar(
                 radius: 32,
