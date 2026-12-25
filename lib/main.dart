@@ -571,10 +571,11 @@ class _DuskayAppState extends State<DuskayApp> {
                 title: Text(isRu ? 'Галерея / Файлы / Аудио' : 'Gallery / Files / Audio'),
                 onTap: () async {
                   Navigator.pop(ctx);
-                  final res = await FilePicker.pickFiles(type: FileType.any);
-                  if (res != null && res.files.single.name.isNotEmpty) {
-                    _handleText('📎 ${res.files.single.name}', _manualIsEn, type: 'file', extra: res.files.single.path);
+                                    final res = await FilePicker.pickFiles(type: FileType.any);
+                  if (res.isNotEmpty && res.first.name.isNotEmpty) {
+                    _handleText('📎 ${res.first.name}', _manualIsEn, type: 'file', extra: res.first.path);
                   }
+
                 },
               ),
               ListTile(
