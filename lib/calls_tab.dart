@@ -1,6 +1,8 @@
+import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 import 'models.dart';
-import 'services.dart';
+import 'in_app_screens.dart';
 
 class CallsTab extends StatefulWidget {
   final Color topColor;
@@ -9,6 +11,7 @@ class CallsTab extends StatefulWidget {
   final bool iAmEnglishSide;
   final String peerStatus;
   final List<CallRecord> callHistory;
+  final bool isRu;
   final Function(String code, bool isEn) onJoinRoom;
   final VoidCallback onLeaveRoom;
   final Function(CallRecord rec) onAddCall;
@@ -21,6 +24,7 @@ class CallsTab extends StatefulWidget {
     required this.iAmEnglishSide,
     required this.peerStatus,
     required this.callHistory,
+    required this.isRu,
     required this.onJoinRoom,
     required this.onLeaveRoom,
     required this.onAddCall,
@@ -41,17 +45,36 @@ class _CallsTabState extends State<CallsTab> {
     _chooseEn = widget.iAmEnglishSide;
   }
 
-  void _startCall(bool isVideo) {
-    final code = _codeCtrl.text.trim();
-    if (code.isEmpty) return;
+  void _generateCode() {
+    final rnd = 1000 + Random().nextInt(9000);
+    setState(() => _codeCtrl.text = rnd.toString());
+  }
+
+  void _openInAppCall(bool isVideo) {
+    var code = _codeCtrl.text.trim();
+    if (code.isEmpty) {
+      _generateCode();
+      code = _codeCtrl.text;
+    }
     final now = DateTime.now();
     final dateStr = '${now.day.toString().padLeft(2, '0')}.${now.month.toString().padLeft(2, '0')} ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
     widget.onAddCall(CallRecord(roomCode: code, isVideo: isVideo, date: dateStr));
-    DuskayServices.launchCallRoom(code, isVideo);
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => InAppCallScreen(
+          roomCode: code,
+          isVideo: isVideo,
+          topColor: widget.topColor,
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final ru = widget.isRu;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -60,7 +83,7 @@ class _CallsTabState extends State<CallsTab> {
           decoration: BoxDecoration(
             color: widget.topColor.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(widget.cornerRadius),
-            border: Border.all(color: widget.topColor.withValues(alpha: 0.3)),
+            border: Border.all(color: widget.topColor.withValues(alpha: 0.35)),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -68,29 +91,58 @@ class _CallsTabState extends State<CallsTab> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Комната связи 🌐', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  Text(ru ? 'Мост связи 🌐' : 'Connection Bridge 🌐', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                   Chip(
-                    label: Text(widget.peerStatus, style: const TextStyle(fontSize: 12)),
+                    label: Text(widget.peerStatus, style: const TextStyle(fontSize: 11)),
                     backgroundColor: Colors.green.withValues(alpha: 0.2),
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _codeCtrl,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                  hintText: 'Введите 4-значный код (напр. 7492)',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(widget.cornerRadius)),
-                ),
+              const SizedBox(height: 6),
+              Text(
+                ru
+                    ? '1. Создайте или введите общий 4-значный код.\n2. Передайте код другу — общайтесь в чате или звоните прямо внутри Duskay!'
+                    : '1. Create or enter a shared 4-digit code.\n2. Share it with a friend to chat or call inside Duskay!',
+                style: const TextStyle(fontSize: 12, color: Colors.grey),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _codeCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        hintText: ru ? 'Код комнаты (напр. 7492)' : 'Room code (e.g. 7492)',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(widget.cornerRadius)),
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton(
+                    icon: Icon(Icons.casino, color: widget.topColor),
+                    tooltip: ru ? 'Случайный код' : 'Random code',
+                    onPressed: _generateCode,
+                  ),
+                  IconButton(
+                    icon: Icon(Icons.share, color: widget.topColor),
+                    tooltip: ru ? 'Пригласить друга' : 'Invite friend',
+                    onPressed: () {
+                      final c = _codeCtrl.text.trim().isEmpty ? '7492' : _codeCtrl.text.trim();
+                      Share.share(ru
+                          ? 'Заходи в Duskay! Мой код комнаты для общения и перевода: $c'
+                          : 'Join me in Duskay! My room code for live translation: $c');
+                    },
+                  ),
+                ],
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: Text(_chooseEn ? 'Я говорю на Английском' : 'Я говорю на Русском'),
+                title: Text(_chooseEn ? (ru ? 'Я говорю на Английском' : 'I speak English') : (ru ? 'Я говорю на Русском' : 'I speak Russian')),
                 value: _chooseEn,
                 onChanged: (v) => setState(() => _chooseEn = v),
               ),
-              const SizedBox(height: 8),
               Row(
                 children: [
                   Expanded(
@@ -104,7 +156,7 @@ class _CallsTabState extends State<CallsTab> {
                       },
                       child: Center(
                         child: Text(
-                          widget.roomCode == null ? 'Войти в чат' : 'Обновить',
+                          widget.roomCode == null ? (ru ? 'Подключить чат' : 'Connect Chat') : (ru ? 'Обновить' : 'Update'),
                           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
                         ),
                       ),
@@ -128,13 +180,13 @@ class _CallsTabState extends State<CallsTab> {
                     child: BouncyButton(
                       color: const Color(0xFF0284C7),
                       radius: widget.cornerRadius,
-                      onTap: () => _startCall(false),
-                      child: const Row(
+                      onTap: () => _openInAppCall(false),
+                      child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.call, color: Colors.white, size: 20),
-                          SizedBox(width: 6),
-                          Text('Аудиозвонок', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                          const Icon(Icons.call, color: Colors.white, size: 20),
+                          const SizedBox(width: 6),
+                          Text(ru ? 'Аудиозвонок' : 'Audio Call', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                         ],
                       ),
                     ),
@@ -144,13 +196,13 @@ class _CallsTabState extends State<CallsTab> {
                     child: BouncyButton(
                       color: const Color(0xFF16A34A),
                       radius: widget.cornerRadius,
-                      onTap: () => _startCall(true),
-                      child: const Row(
+                      onTap: () => _openInAppCall(true),
+                      child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.videocam, color: Colors.white, size: 20),
-                          SizedBox(width: 6),
-                          Text('Видеозвонок', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                          const Icon(Icons.videocam, color: Colors.white, size: 20),
+                          const SizedBox(width: 6),
+                          Text(ru ? 'Видеозвонок' : 'Video Call', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                         ],
                       ),
                     ),
@@ -161,21 +213,21 @@ class _CallsTabState extends State<CallsTab> {
           ),
         ),
         const SizedBox(height: 20),
-        const Text('История звонков 📞', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+        Text(ru ? 'История звонков 📞' : 'Call History 📞', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
         if (widget.callHistory.isEmpty)
-          const Text('Звонков пока не было', style: TextStyle(color: Colors.grey))
+          Text(ru ? 'Звонков пока не было' : 'No calls yet', style: const TextStyle(color: Colors.grey))
         else
           ...widget.callHistory.reversed.map((c) => Card(
                 child: ListTile(
                   leading: Icon(c.isVideo ? Icons.videocam : Icons.call, color: widget.topColor),
-                  title: Text('${c.isVideo ? "Видеозвонок" : "Аудиозвонок"} • Комната ${c.roomCode}'),
+                  title: Text('${c.isVideo ? (ru ? "Видео" : "Video") : (ru ? "Аудио" : "Audio")} • ${c.roomCode}'),
                   subtitle: Text(c.date),
                   trailing: IconButton(
                     icon: const Icon(Icons.redo),
                     onPressed: () {
                       _codeCtrl.text = c.roomCode;
-                      _startCall(c.isVideo);
+                      _openInAppCall(c.isVideo);
                     },
                   ),
                 ),
