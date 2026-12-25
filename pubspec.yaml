@@ -1,7 +1,7 @@
-name: my_translator
-description: Voice translator EN-RU Pro
+name: duskay
+description: Duskay Voice Translator EN-RU 3.0
 publish_to: 'none'
-version: 2.0.0+2
+version: 3.0.0+4
 
 environment:
   sdk: '>=3.2.0 <4.0.0'
@@ -15,6 +15,10 @@ dependencies:
   http: ^1.2.2
   google_mlkit_translation: ^0.12.0
   flutter_colorpicker: ^1.1.0
+  file_picker: ^8.1.2
+  audioplayers: ^6.1.0
+  path_provider: ^2.1.4
+  url_launcher: ^6.3.1
 
 flutter:
   uses-material-design: true
