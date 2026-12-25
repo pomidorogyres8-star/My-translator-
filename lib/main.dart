@@ -8,70 +8,83 @@ import 'package:http/http.dart' as http;
 import 'package:google_mlkit_translation/google_mlkit_translation.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:audioplayers/audioplayers.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:share_plus/share_plus.dart';
 import 'models.dart';
 import 'dialogs.dart';
 import 'services.dart';
+import 'calls_tab.dart';
+import 'dict_tab.dart';
+import 'settings_tab.dart';
 
 void main() {
   runApp(const MaterialApp(
     debugShowCheckedModeBanner: false,
-    home: DuskayHome(),
+    home: DuskayApp(),
   ));
 }
 
-class DuskayHome extends StatefulWidget {
-  const DuskayHome({super.key});
+class DuskayApp extends StatefulWidget {
+  const DuskayApp({super.key});
 
   @override
-  State<DuskayHome> createState() => _DuskayHomeState();
+  State<DuskayApp> createState() => _DuskayAppState();
 }
 
-class _DuskayHomeState extends State<DuskayHome> {
-  // Настройки дизайна и карточек
+class _DuskayAppState extends State<DuskayApp> {
+  int _tabIndex = 0;
+  bool _unlocked = true;
+  String _pinCode = '';
+  final TextEditingController _pinEnterCtrl = TextEditingController();
+
+  // Дизайн и режимы
   Color bgColor = const Color(0xFFF4F6F9);
   Color enBubble = const Color(0xFFE0F2FE);
   Color ruBubble = const Color(0xFFDCFCE7);
   Color topColor = const Color(0xFF6D28D9);
   double cornerRadius = 18.0;
   double fontSize = 16.0;
-  int cardStyle = 0; // 0: Заливка, 1: Стекло, 2: Контур
+  int cardStyle = 0;
   bool translationFirst = false;
+  bool doNotDisturb = false;
+  bool textOnlyMode = false;
+  int translateMode = 0; // 0..4 (Режимы 1-5)
 
-  // Свободное перемещение кнопок (смещение от стандартной позиции)
+  // Перемещение кнопок (Stack/Positioned)
   bool _dragMode = false;
-  Offset _enBtnOffset = Offset.zero;
-  Offset _ruBtnOffset = Offset.zero;
-  Offset _inputBarOffset = Offset.zero;
+  Offset _enBtnPos = Offset.zero;
+  Offset _ruBtnPos = Offset.zero;
+  Offset _inputPos = Offset.zero;
 
-  // Речь, озвучка и плеер
+  // Речь, озвучка, плеер
   final SpeechToText _speech = SpeechToText();
   final FlutterTts _tts = FlutterTts();
   final AudioPlayer _player = AudioPlayer();
   final TextEditingController _inputCtrl = TextEditingController();
+
   final List<ChatMessage> _messages = [];
+  final List<ChatMessage> _favorites = [];
+  final List<CallRecord> _callHistory = [];
+  String _notes = '';
+  int _totalWords = 0;
 
   bool _speechReady = false;
   bool _isListening = false;
   bool _listeningEn = true;
   bool _manualIsEn = true;
-  String _status = 'Готов к работе';
+  String _status = 'Онлайн • Готов';
   String _liveWords = '';
-  // 6 голосов EN + 6 голосов RU + Клонирование голоса
   List<Map<String, String>> _enVoices = [];
   List<Map<String, String>> _ruVoices = [];
   String? _selectedEnVoice;
   String? _selectedRuVoice;
   double _enRate = 0.5;
   double _ruRate = 0.5;
-  double _enPitch = 1.0;
-  double _ruPitch = 1.0;
 
   String _elevenApiKey = '';
   String? _clonedVoiceId;
   bool _useClonedVoice = false;
-  bool _isCloning = false;
 
-  // Офлайн-база и комнаты
   bool _offlineDownloaded = false;
   bool _isDownloadingOffline = false;
   final _modelManager = OnDeviceTranslatorModelManager();
@@ -86,6 +99,7 @@ class _DuskayHomeState extends State<DuskayHome> {
 
   String? _roomCode;
   bool _iAmEnglishSide = false;
+  String _peerStatus = 'Офлайн';
   Timer? _syncTimer;
   final Set<String> _seenIds = {};
 
@@ -107,12 +121,11 @@ class _DuskayHomeState extends State<DuskayHome> {
     super.dispose();
   }
 
-  // Предзагрузка микрофона при открытии, чтобы не было задержки при нажатии
   Future<void> _prewarmSpeech() async {
     _speechReady = await _speech.initialize(
       onStatus: (s) {
-        if (s == 'done' || s == 'notListening') {
-          if (mounted) setState(() => _isListening = false);
+        if ((s == 'done' || s == 'notListening') && mounted) {
+          setState(() => _isListening = false);
         }
       },
       onError: (_) {
@@ -131,27 +144,45 @@ class _DuskayHomeState extends State<DuskayHome> {
       fontSize = p.getDouble('fontSize') ?? 16.0;
       cardStyle = p.getInt('cardStyle') ?? 0;
       translationFirst = p.getBool('transFirst') ?? false;
+      doNotDisturb = p.getBool('dnd') ?? false;
+      textOnlyMode = p.getBool('textOnly') ?? false;
+      translateMode = p.getInt('transMode') ?? 0;
+      _pinCode = p.getString('pinCode') ?? '';
+      if (_pinCode.isNotEmpty) _unlocked = false;
+
       _enRate = p.getDouble('enRate') ?? 0.5;
       _ruRate = p.getDouble('ruRate') ?? 0.5;
-      _enPitch = p.getDouble('enPitch') ?? 1.0;
-      _ruPitch = p.getDouble('ruPitch') ?? 1.0;
       _selectedEnVoice = p.getString('enVoice');
       _selectedRuVoice = p.getString('ruVoice');
       _elevenApiKey = p.getString('elevenKey') ?? '';
       _clonedVoiceId = p.getString('clonedId');
       _useClonedVoice = p.getBool('useClone') ?? false;
+      _notes = p.getString('notes') ?? '';
+      _totalWords = p.getInt('totalWords') ?? 0;
 
-      _enBtnOffset = Offset(p.getDouble('enDx') ?? 0, p.getDouble('enDy') ?? 0);
-      _ruBtnOffset = Offset(p.getDouble('ruDx') ?? 0, p.getDouble('ruDy') ?? 0);
-      _inputBarOffset = Offset(p.getDouble('inDx') ?? 0, p.getDouble('inDy') ?? 0);
+      _enBtnPos = Offset(p.getDouble('enDx') ?? 0, p.getDouble('enDy') ?? 0);
+      _ruBtnPos = Offset(p.getDouble('ruDx') ?? 0, p.getDouble('ruDy') ?? 0);
+      _inputPos = Offset(p.getDouble('inDx') ?? 0, p.getDouble('inDy') ?? 0);
 
-      final savedChat = p.getString('chatHistory');
-      if (savedChat != null && savedChat.isNotEmpty) {
-        final List decoded = jsonDecode(savedChat);
-        _messages.addAll(decoded.map((e) => ChatMessage.fromJson(e)));
+      final chatStr = p.getString('chatHistory');
+      if (chatStr != null && chatStr.isNotEmpty) {
+        final List dec = jsonDecode(chatStr);
+        _messages.addAll(dec.map((e) => ChatMessage.fromJson(e)));
         for (final m in _messages) {
           _seenIds.add(m.id);
         }
+      }
+
+      final favStr = p.getString('favorites');
+      if (favStr != null && favStr.isNotEmpty) {
+        final List dec = jsonDecode(favStr);
+        _favorites.addAll(dec.map((e) => ChatMessage.fromJson(e)));
+      }
+
+      final callStr = p.getString('callHistory');
+      if (callStr != null && callStr.isNotEmpty) {
+        final List dec = jsonDecode(callStr);
+        _callHistory.addAll(dec.map((e) => CallRecord.fromJson(e)));
       }
     });
   }
@@ -166,29 +197,33 @@ class _DuskayHomeState extends State<DuskayHome> {
     await p.setDouble('fontSize', fontSize);
     await p.setInt('cardStyle', cardStyle);
     await p.setBool('transFirst', translationFirst);
+    await p.setBool('dnd', doNotDisturb);
+    await p.setBool('textOnly', textOnlyMode);
+    await p.setInt('transMode', translateMode);
+    await p.setString('pinCode', _pinCode);
     await p.setDouble('enRate', _enRate);
     await p.setDouble('ruRate', _ruRate);
-    await p.setDouble('enPitch', _enPitch);
-    await p.setDouble('ruPitch', _ruPitch);
     if (_selectedEnVoice != null) await p.setString('enVoice', _selectedEnVoice!);
     if (_selectedRuVoice != null) await p.setString('ruVoice', _selectedRuVoice!);
     await p.setString('elevenKey', _elevenApiKey);
     if (_clonedVoiceId != null) await p.setString('clonedId', _clonedVoiceId!);
     await p.setBool('useClone', _useClonedVoice);
-    await p.setDouble('enDx', _enBtnOffset.dx);
-    await p.setDouble('enDy', _enBtnOffset.dy);
-    await p.setDouble('ruDx', _ruBtnOffset.dx);
-    await p.setDouble('ruDy', _ruBtnOffset.dy);
-    await p.setDouble('inDx', _inputBarOffset.dx);
-    await p.setDouble('inDy', _inputBarOffset.dy);
+    await p.setString('notes', _notes);
+    await p.setInt('totalWords', _totalWords);
+    await p.setDouble('enDx', _enBtnPos.dx);
+    await p.setDouble('enDy', _enBtnPos.dy);
+    await p.setDouble('ruDx', _ruBtnPos.dx);
+    await p.setDouble('ruDy', _ruBtnPos.dy);
+    await p.setDouble('inDx', _inputPos.dx);
+    await p.setDouble('inDy', _inputPos.dy);
   }
 
-  Future<void> _saveChat() async {
+  Future<void> _saveLists() async {
     final p = await SharedPreferences.getInstance();
-    final encoded = jsonEncode(_messages.map((m) => m.toJson()).toList());
-    await p.setString('chatHistory', encoded);
+    await p.setString('chatHistory', jsonEncode(_messages.map((m) => m.toJson()).toList()));
+    await p.setString('favorites', jsonEncode(_favorites.map((m) => m.toJson()).toList()));
+    await p.setString('callHistory', jsonEncode(_callHistory.map((c) => c.toJson()).toList()));
   }
-  // Ровно 6 понятных голосов для EN и 6 для RU
   Future<void> _initVoices() async {
     final raw = await _tts.getVoices;
     if (raw is List) {
@@ -200,17 +235,9 @@ class _DuskayHomeState extends State<DuskayHome> {
           final locale = v['locale']?.toString().toLowerCase() ?? '';
           if (locale.startsWith('en') && enList.length < 6) {
             final tag = locale.contains('gb') ? 'UK' : 'US';
-            enList.add({
-              'name': name,
-              'locale': v['locale'].toString(),
-              'label': 'Англ Голос ${enList.length + 1} ($tag)',
-            });
+            enList.add({'name': name, 'locale': v['locale'].toString(), 'label': 'Англ Голос ${enList.length + 1} ($tag)'});
           } else if (locale.startsWith('ru') && ruList.length < 6) {
-            ruList.add({
-              'name': name,
-              'locale': v['locale'].toString(),
-              'label': 'Русс Голос ${ruList.length + 1}',
-            });
+            ruList.add({'name': name, 'locale': v['locale'].toString(), 'label': 'Русс Голос ${ruList.length + 1}'});
           }
         }
       }
@@ -228,6 +255,7 @@ class _DuskayHomeState extends State<DuskayHome> {
   }
 
   Future<void> _downloadOfflineModels() async {
+    if (_offlineDownloaded || _isDownloadingOffline) return;
     setState(() {
       _isDownloadingOffline = true;
       _status = 'Скачиваю офлайн-базу (~60 МБ)...';
@@ -238,13 +266,16 @@ class _DuskayHomeState extends State<DuskayHome> {
       await _checkOfflineModels();
       setState(() => _status = 'Офлайн-база готова');
     } catch (_) {
-      setState(() => _status = 'Ошибка загрузки офлайна');
+      setState(() => _status = 'Ошибка загрузки офлайн-базы');
     } finally {
       setState(() => _isDownloadingOffline = false);
     }
   }
 
   Future<String> _smartTranslate(String text, bool fromEn) async {
+    final prepared = DuskayServices.applyStylePreprocess(text, translateMode);
+    if (prepared.isEmpty) return text;
+
     try {
       final sl = fromEn ? 'en' : 'ru';
       final tl = fromEn ? 'ru' : 'en';
@@ -254,36 +285,38 @@ class _DuskayHomeState extends State<DuskayHome> {
         'sl': sl,
         'tl': tl,
         'dt': 't',
-        'q': text,
+        'q': prepared,
       });
       final res = await http.get(uri).timeout(const Duration(seconds: 5));
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
         final parts = data[0] as List;
-        return parts.map((e) => e[0].toString()).join('');
+        final rawTrans = parts.map((e) => e[0].toString()).join('');
+        return DuskayServices.applyStylePostprocess(rawTrans, translateMode, !fromEn);
       }
     } catch (_) {}
 
     if (_offlineDownloaded) {
-      return fromEn
-          ? await _enToRuOffline.translateText(text)
-          : await _ruToEnOffline.translateText(text);
+      final off = fromEn
+          ? await _enToRuOffline.translateText(prepared)
+          : await _ruToEnOffline.translateText(prepared);
+      return DuskayServices.applyStylePostprocess(off, translateMode, !fromEn);
     }
     return 'Нет сети (скачайте офлайн-базу в настройках)';
   }
-  Future<void> _speak(String text, bool speakEn) async {
+  Future<void> _speak(String text, bool speakEn, {bool slow = false}) async {
+    if (doNotDisturb && !slow) return;
     await _tts.stop();
     await _player.stop();
 
-    // Если включён свой клонированный голос из MP3/WAV
-    if (_useClonedVoice && _elevenApiKey.isNotEmpty && _clonedVoiceId != null) {
+    if (_useClonedVoice && _elevenApiKey.isNotEmpty && _clonedVoiceId != null && !slow) {
       setState(() => _status = 'Озвучиваю твоим голосом...');
       final path = await DuskayServices.synthesizeClonedVoice(
         apiKey: _elevenApiKey,
         voiceId: _clonedVoiceId!,
         text: text,
       );
-      setState(() => _status = _roomCode != null ? 'Комната $_roomCode' : 'Готов к работе');
+      setState(() => _status = _roomCode != null ? 'Комната $_roomCode' : 'Онлайн • Готов');
       if (path != null) {
         await _player.play(DeviceFileSource(path));
         return;
@@ -299,8 +332,9 @@ class _DuskayHomeState extends State<DuskayHome> {
         await _tts.setVoice({'name': found.first['name']!, 'locale': found.first['locale']!});
       }
     }
-    await _tts.setSpeechRate(speakEn ? _enRate : _ruRate);
-    await _tts.setPitch(speakEn ? _enPitch : _ruPitch);
+    final baseRate = speakEn ? _enRate : _ruRate;
+    await _tts.setSpeechRate(slow ? baseRate * 0.65 : baseRate);
+    await _tts.setPitch(1.0);
     await _tts.speak(text);
   }
 
@@ -309,7 +343,9 @@ class _DuskayHomeState extends State<DuskayHome> {
     setState(() {
       _roomCode = code;
       _iAmEnglishSide = isEnglishSide;
+      _peerStatus = 'В сети • Комната $code';
       _status = 'Комната $code (${isEnglishSide ? "EN" : "RU"})';
+      _tabIndex = 0;
     });
 
     _syncTimer = Timer.periodic(const Duration(seconds: 2), (_) async {
@@ -324,9 +360,12 @@ class _DuskayHomeState extends State<DuskayHome> {
             if (!_seenIds.contains(id)) {
               _seenIds.add(id);
               final msg = ChatMessage.fromJson(item);
-              setState(() => _messages.add(msg));
-              _saveChat();
-              if (msg.isEn != _iAmEnglishSide) {
+              setState(() {
+                _messages.add(msg);
+                _peerStatus = 'Активен только что';
+              });
+              _saveLists();
+              if (msg.isEn != _iAmEnglishSide && msg.type == 'text') {
                 await _speak(msg.trans, !_iAmEnglishSide);
               }
             }
@@ -345,35 +384,40 @@ class _DuskayHomeState extends State<DuskayHome> {
     } catch (_) {}
   }
 
-  Future<void> _handleText(String text, bool isEn) async {
+  Future<void> _handleText(String text, bool isEn, {String type = 'text', String? extra}) async {
     if (text.trim().isEmpty) return;
     setState(() {
       _liveWords = '';
       _status = 'Перевожу...';
     });
-    final translated = await _smartTranslate(text, isEn);
+
+    final translated = (type == 'text') ? await _smartTranslate(text, isEn) : text;
     final id = DateTime.now().millisecondsSinceEpoch.toString();
     _seenIds.add(id);
-    final msg = ChatMessage(id: id, orig: text, trans: translated, isEn: isEn);
+    final msg = ChatMessage(id: id, orig: text, trans: translated, isEn: isEn, type: type, extra: extra);
 
+    final wordsCount = text.trim().split(RegExp(r'\s+')).length;
     setState(() {
       _messages.add(msg);
-      _status = _roomCode != null ? 'Комната $_roomCode' : 'Готов к работе';
+      _totalWords += wordsCount;
+      _status = _roomCode != null ? 'Комната $_roomCode' : 'Онлайн • Готов';
     });
 
-    await _saveChat();
+    await _saveAll();
+    await _saveLists();
     await _pushToRoom();
-    await _speak(translated, !isEn);
+    if (type == 'text') {
+      await _speak(translated, !isEn);
+    }
   }
 
-  // Мгновенный запуск микрофона без задержки + живой вывод слов
   Future<void> _listen(bool isEn) async {
     if (_isListening) {
       await _speech.stop();
       setState(() {
         _isListening = false;
         _liveWords = '';
-        _status = 'Готов к работе';
+        _status = 'Онлайн • Готов';
       });
       return;
     }
@@ -405,505 +449,157 @@ class _DuskayHomeState extends State<DuskayHome> {
       },
     );
   }
-
-  // Студия дизайна: Цветовой круг + 3 стиля карточек + порядок текста + режим ✥
-  void _openDesignStudio() {
+  void _showAttachmentMenu() {
+    final stickers = ['👋', '👍', '❤️', '😂', '🙏', '🔥', '🎉', '🤝'];
     showModalBottomSheet(
       context: context,
-      isScrollControlled: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setM) => Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 30),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text('Студия дизайна 🎨', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                    ElevatedButton.icon(
-                      icon: const Icon(Icons.open_with, size: 18),
-                      label: Text(_dragMode ? 'Готово ✔' : 'Подвинуть кнопки'),
-                      onPressed: () {
-                        setState(() => _dragMode = !_dragMode);
-                        Navigator.pop(ctx);
-                      },
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => showColorWheelDialog(
-                          context: context,
-                          title: 'Цвет фона',
-                          current: bgColor,
-                          onApply: (c) { setM(() => bgColor = c); setState(() => bgColor = c); _saveAll(); },
-                        ),
-                        child: const Text('Круг: Фон'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => showColorWheelDialog(
-                          context: context,
-                          title: 'Цвет шапки',
-                          current: topColor,
-                          onApply: (c) { setM(() => topColor = c); setState(() => topColor = c); _saveAll(); },
-                        ),
-                        child: const Text('Круг: Шапка'),
-                      ),
-                    ),
-                  ],
-                ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => showColorWheelDialog(
-                          context: context,
-                          title: 'Карточка Англ',
-                          current: enBubble,
-                          onApply: (c) { setM(() => enBubble = c); setState(() => enBubble = c); _saveAll(); },
-                        ),
-                        child: const Text('Круг: Англ'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => showColorWheelDialog(
-                          context: context,
-                          title: 'Карточка Русс',
-                          current: ruBubble,
-                          onApply: (c) { setM(() => ruBubble = c); setState(() => ruBubble = c); _saveAll(); },
-                        ),
-                        child: const Text('Круг: Русс'),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                const Text('Стиль сообщений:', style: TextStyle(fontWeight: FontWeight.bold)),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    ChoiceChip(
-                      label: const Text('Заливка'),
-                      selected: cardStyle == 0,
-                      onSelected: (_) { setM(() => cardStyle = 0); setState(() => cardStyle = 0); _saveAll(); },
-                    ),
-                    const SizedBox(width: 8),
-                    ChoiceChip(
-                      label: const Text('Стекло'),
-                      selected: cardStyle == 1,
-                      onSelected: (_) { setM(() => cardStyle = 1); setState(() => cardStyle = 1); _saveAll(); },
-                    ),
-                    const SizedBox(width: 8),
-                    ChoiceChip(
-                      label: const Text('Контур'),
-                      selected: cardStyle == 2,
-                      onSelected: (_) { setM(() => cardStyle = 2); setState(() => cardStyle = 2); _saveAll(); },
-                    ),
-                  ],
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Перевод сверху (крупно)'),
-                  value: translationFirst,
-                  onChanged: (v) {
-                    setM(() => translationFirst = v);
-                    setState(() => translationFirst = v);
-                    _saveAll();
-                  },
-                ),
-                Text('Скругление углов: ${cornerRadius.round()}'),
-                Slider(
-                  value: cornerRadius,
-                  min: 2,
-                  max: 32,
-                  onChanged: (v) { setM(() => cornerRadius = v); setState(() => cornerRadius = v); _saveAll(); },
-                ),
-                Text('Размер шрифта: ${fontSize.round()}'),
-                Slider(
-                  value: fontSize,
-                  min: 13,
-                  max: 24,
-                  onChanged: (v) { setM(() => fontSize = v); setState(() => fontSize = v); _saveAll(); },
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  // Настройки: 6 голосов EN/RU + Клонирование голоса из MP3/WAV + Офлайн + Очистка чата
-  void _openSettingsMenu() {
-    final keyCtrl = TextEditingController(text: _elevenApiKey);
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setM) => Padding(
-          padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text('Голоса и Настройки ⚙️', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                    TextButton.icon(
-                      icon: const Icon(Icons.delete_outline, color: Colors.red),
-                      label: const Text('Очистить чат', style: TextStyle(color: Colors.red)),
-                      onPressed: () {
-                        setState(() {
-                          _messages.clear();
-                          _seenIds.clear();
-                        });
-                        _saveChat();
-                        Navigator.pop(ctx);
-                      },
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                if (_enVoices.isNotEmpty) ...[
-                  const Text('Голос Английский (6 лучших):', style: TextStyle(fontWeight: FontWeight.w600)),
-                  DropdownButton<String>(
-                    isExpanded: true,
-                    value: _enVoices.any((v) => v['name'] == _selectedEnVoice) ? _selectedEnVoice : _enVoices.first['name'],
-                    items: _enVoices
-                        .map((v) => DropdownMenuItem(value: v['name'], child: Text(v['label'] ?? 'Англ Голос')))
-                        .toList(),
-                    onChanged: (val) { setM(() => _selectedEnVoice = val); setState(() => _selectedEnVoice = val); _saveAll(); },
-                  ),
-                ],
-                Row(
-                  children: [
-                    Expanded(child: Text('Скорость EN: ${_enRate.toStringAsFixed(1)}')),
-                    TextButton.icon(
-                      icon: const Icon(Icons.play_arrow),
-                      label: const Text('Тест EN'),
-                      onPressed: () => _speak('Hello! Welcome to Duskay translator.', true),
-                    ),
-                  ],
-                ),
-                Slider(value: _enRate, min: 0.2, max: 1.0, onChanged: (v) { setM(() => _enRate = v); setState(() => _enRate = v); _saveAll(); }),
-                const Divider(),
-                if (_ruVoices.isNotEmpty) ...[
-                  const Text('Голос Русский (6 лучших):', style: TextStyle(fontWeight: FontWeight.w600)),
-                  DropdownButton<String>(
-                    isExpanded: true,
-                    value: _ruVoices.any((v) => v['name'] == _selectedRuVoice) ? _selectedRuVoice : _ruVoices.first['name'],
-                    items: _ruVoices
-                        .map((v) => DropdownMenuItem(value: v['name'], child: Text(v['label'] ?? 'Русс Голос')))
-                        .toList(),
-                    onChanged: (val) { setM(() => _selectedRuVoice = val); setState(() => _selectedRuVoice = val); _saveAll(); },
-                  ),
-                ],
-                Row(
-                  children: [
-                    Expanded(child: Text('Скорость RU: ${_ruRate.toStringAsFixed(1)}')),
-                    TextButton.icon(
-                      icon: const Icon(Icons.play_arrow),
-                      label: const Text('Тест RU'),
-                      onPressed: () => _speak('Привет! Переводчик Даскай готов к работе.', false),
-                    ),
-                  ],
-                ),
-                Slider(value: _ruRate, min: 0.2, max: 1.0, onChanged: (v) { setM(() => _ruRate = v); setState(() => _ruRate = v); _saveAll(); }),
-                const Divider(),
-                const Text('Свой клонированный голос (MP3 / WAV) 🧬', style: TextStyle(fontWeight: FontWeight.bold)),
-                const SizedBox(height: 6),
-                TextField(
-                  controller: keyCtrl,
-                  decoration: const InputDecoration(
-                    hintText: 'Вставьте ElevenLabs API Key',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                  onChanged: (v) {
-                    _elevenApiKey = v.trim();
-                    _saveAll();
-                  },
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        icon: _isCloning
-                            ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                            : const Icon(Icons.upload_file),
-                        label: Text(_clonedVoiceId != null ? 'Голос загружен ✔' : 'Загрузить файл голоса'),
-                        onPressed: _isCloning
-                            ? null
-                            : () async {
-                                if (_elevenApiKey.isEmpty) return;
-                                final picked = await FilePicker.platform.pickFiles(type: FileType.audio);
-                                if (picked != null && picked.files.single.path != null) {
-                                  setM(() => _isCloning = true);
-                                  final id = await DuskayServices.cloneVoiceFromFile(
-                                    apiKey: _elevenApiKey,
-                                    filePath: picked.files.single.path!,
-                                  );
-                                  setM(() {
-                                    _isCloning = false;
-                                    if (id != null) {
-                                      _clonedVoiceId = id;
-                                      _useClonedVoice = true;
-                                    }
-                                  });
-                                  setState(() {});
-                                  _saveAll();
-                                }
-                              },
-                      ),
-                    ),
-                  ],
-                ),
-                if (_clonedVoiceId != null)
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Озвучивать моим голосом'),
-                    value: _useClonedVoice,
-                    onChanged: (v) {
-                      setM(() => _useClonedVoice = v);
-                      setState(() => _useClonedVoice = v);
-                      _saveAll();
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Стикеры и Эмодзи 😊', style: TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 12,
+              children: stickers.map((s) => GestureDetector(
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _handleText(s, _manualIsEn, type: 'sticker');
                     },
-                  ),
-                const Divider(),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(_offlineDownloaded ? Icons.check_circle : Icons.download, color: _offlineDownloaded ? Colors.green : topColor),
-                  title: Text(_offlineDownloaded ? 'Офлайн-база EN/RU скачана' : 'Скачать базу слов для офлайна'),
-                  subtitle: const Text('Перевод без интернета (~60 МБ)'),
-                  trailing: _isDownloadingOffline
-                      ? const CircularProgressIndicator()
-                      : ElevatedButton(
-                          onPressed: _offlineDownloaded
-                              ? null
-                              : () async {
-                                  await _downloadOfflineModels();
-                                  setM(() {});
-                                },
-                          child: Text(_offlineDownloaded ? 'Готово' : 'Скачать'),
-                        ),
-                ),
-              ],
+                    child: Text(s, style: const TextStyle(fontSize: 30)),
+                  )).toList(),
             ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  // Единое меню связи: Текстовая комната + Аудиозвонок + Видеозвонок
-  void _openConnectHub() {
-    final codeCtrl = TextEditingController(text: _roomCode ?? '');
-    bool chooseEn = _iAmEnglishSide;
-
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setD) => AlertDialog(
-          title: const Text('Связь на расстоянии 🌐'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('Введите общий 4-значный код комнаты на обоих телефонах:'),
-              const SizedBox(height: 10),
-              TextField(
-                controller: codeCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(hintText: 'Например: 7492', border: OutlineInputBorder()),
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(chooseEn ? 'Я говорю на Английском' : 'Я говорю на Русском'),
-                value: chooseEn,
-                onChanged: (v) => setD(() => chooseEn = v),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      icon: const Icon(Icons.call),
-                      label: const Text('Аудио'),
-                      onPressed: () {
-                        if (codeCtrl.text.trim().isNotEmpty) {
-                          DuskayServices.launchCallRoom(codeCtrl.text.trim(), false);
-                        }
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                        icon: const Icon(Icons.videocam),
-                      label: const Text('Видео'),
-                      onPressed: () {
-                        if (codeCtrl.text.trim().isNotEmpty) {
-                          DuskayServices.launchCallRoom(codeCtrl.text.trim(), true);
-                        }
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          actions: [
-            if (_roomCode != null)
-              TextButton(
-                onPressed: () {
-                  _syncTimer?.cancel();
-                  setState(() {
-                    _roomCode = null;
-                    _status = 'Отключено от комнаты';
-                  });
-                  Navigator.pop(ctx);
-                },
-                child: const Text('Выйти'),
-              ),
-            ElevatedButton(
-              onPressed: () {
-                if (codeCtrl.text.trim().isNotEmpty) {
-                  _startRoomSync(codeCtrl.text.trim(), chooseEn);
-                  Navigator.pop(ctx);
+            const Divider(),
+            ListTile(
+              leading: Icon(Icons.attach_file, color: topColor),
+              title: const Text('Отправить фото, аудио или документ'),
+              onTap: () async {
+                Navigator.pop(ctx);
+                final res = await FilePicker.platform.pickFiles();
+                if (res != null && res.files.single.name.isNotEmpty) {
+                  _handleText('📎 Файл: ${res.files.single.name}', _manualIsEn, type: 'file', extra: res.files.single.path);
                 }
               },
-              child: const Text('Текстовый чат'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.location_on, color: Colors.red),
+              title: const Text('Отправить мою геолокацию (по согласию)'),
+              onTap: () async {
+                Navigator.pop(ctx);
+                setState(() => _status = 'Определяю координаты...');
+                final link = await DuskayServices.getCurrentLocationLink();
+                setState(() => _status = 'Онлайн • Готов');
+                if (link != null) {
+                  _handleText('📍 Моя геолокация на карте', _manualIsEn, type: 'location', extra: link);
+                }
+              },
+            ),
+            ListTile(
+              leading: Icon(Icons.chat_bubble_outline, color: topColor),
+              title: const Text('Шпаргалка быстрых фраз'),
+              onTap: () {
+                Navigator.pop(ctx);
+                showQuickPhrasesSheet(context: context, onSelect: (txt, isEn) => _handleText(txt, isEn));
+              },
             ),
           ],
         ),
       ),
     );
   }
-  Widget _draggableWrapper({
+
+  Widget _positionedControl({
     required Widget child,
-    required Offset offset,
-    required Function(Offset) onDrag,
+    required Offset pos,
+    required double maxW,
+    required double maxH,
+    required Function(Offset) onMove,
   }) {
-    return Transform.translate(
-      offset: offset,
+    return Positioned(
+      left: pos.dx.clamp(8.0, maxW),
+      top: pos.dy.clamp(75.0, maxH),
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onPanUpdate: _dragMode
-            ? (details) {
-                final next = Offset(
-                  (offset.dx + details.delta.dx).clamp(-120.0, 120.0),
-                  (offset.dy + details.delta.dy).clamp(-260.0, 40.0),
-                );
-                onDrag(next);
+            ? (d) {
+                onMove(Offset(
+                  (pos.dx + d.delta.dx).clamp(8.0, maxW),
+                  (pos.dy + d.delta.dy).clamp(75.0, maxH),
+                ));
               }
             : null,
         child: Container(
           decoration: _dragMode
               ? BoxDecoration(
-                  border: Border.all(color: Colors.amber, width: 2),
+                  border: Border.all(color: Colors.amber, width: 2.5),
                   borderRadius: BorderRadius.circular(cornerRadius + 4),
+                  color: Colors.amber.withValues(alpha: 0.15),
                 )
               : null,
-          child: child,
+          child: AbsorbPointer(absorbing: _dragMode, child: child),
         ),
       ),
     );
   }
+  Widget _buildChatPage(double w, double h, bool dark) {
+    final modeNames = ['1. Разговорный', '2. Дружеский', '3. Деловой', '4. Краткий', '5. Дословный'];
 
+    final defInput = Offset(12, h - (textOnlyMode ? 72 : 136));
+    final defEn = Offset(12, h - 68);
+    final defRu = Offset(w / 2 + 5, h - 68);
 
-  @override
-  Widget build(BuildContext context) {
-    final dark = bgColor.computeLuminance() < 0.4;
-    return Scaffold(
-      backgroundColor: bgColor,
-      body: SafeArea(
-        child: Column(
+    final curInput = (_inputPos == Offset.zero) ? defInput : _inputPos;
+    final curEn = (_enBtnPos == Offset.zero) ? defEn : _enBtnPos;
+    final curRu = (_ruBtnPos == Offset.zero) ? defRu : _ruBtnPos;
+
+    return Stack(
+      children: [
+        Column(
           children: [
-            Container(
-              margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: BoxDecoration(
-                color: topColor,
-                borderRadius: BorderRadius.circular(24),
-                boxShadow: [
-                  BoxShadow(
-                    color: topColor.withValues(alpha: 0.35),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.graphic_eq, color: Colors.white, size: 22),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _roomCode == null ? 'Duskay' : 'Комната $_roomCode',
-                          style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold),
-                        ),
-                        Text(
-                          _status,
-                          style: const TextStyle(color: Colors.white70, fontSize: 11),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
+            // Панель выбора 5 режимов перевода (1..5)
+            SizedBox(
+              height: 40,
+              child: ListView.builder(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                itemCount: 5,
+                itemBuilder: (ctx, i) {
+                  final sel = translateMode == i;
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      label: Text(modeNames[i], style: TextStyle(fontSize: 12, color: sel ? Colors.white : null)),
+                      selected: sel,
+                      selectedColor: topColor,
+                      onSelected: (_) {
+                        setState(() => translateMode = i);
+                        _saveAll();
+                      },
                     ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.public, color: Colors.white, size: 21),
-                    tooltip: 'Связь и звонки',
-                    onPressed: _openConnectHub,
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.edit, color: Colors.white, size: 21),
-                    tooltip: 'Студия дизайна',
-                    onPressed: _openDesignStudio,
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.settings, color: Colors.white, size: 21),
-                    tooltip: 'Голоса и настройки',
-                    onPressed: _openSettingsMenu,
-                  ),
-                ],
+                  );
+                },
               ),
             ),
+
             if (_dragMode)
               Container(
                 margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: Colors.amber.shade100,
-                  borderRadius: BorderRadius.circular(12),
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                decoration: BoxDecoration(color: Colors.amber.shade100, borderRadius: BorderRadius.circular(14)),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('Тяни кнопки пальцем ✥', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.black87)),
+                    const Text('Тяни кнопки пальцем ✥', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.black87)),
                     Row(
                       children: [
                         TextButton(
                           onPressed: () {
                             setState(() {
-                              _enBtnOffset = Offset.zero;
-                              _ruBtnOffset = Offset.zero;
-                              _inputBarOffset = Offset.zero;
+                              _enBtnPos = Offset.zero;
+                              _ruBtnPos = Offset.zero;
+                              _inputPos = Offset.zero;
                             });
                             _saveAll();
                           },
@@ -926,24 +622,19 @@ class _DuskayHomeState extends State<DuskayHome> {
               Container(
                 margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: topColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  '🎙 $_liveWords',
-                  style: TextStyle(fontStyle: FontStyle.italic, color: dark ? Colors.white : Colors.black87),
-                ),
+                decoration: BoxDecoration(color: topColor.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
+                child: Text('🎙 $_liveWords', style: TextStyle(fontStyle: FontStyle.italic, color: dark ? Colors.white : Colors.black87)),
               ),
 
             Expanded(
               child: ListView.builder(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.fromLTRB(12, 6, 12, 165),
                 itemCount: _messages.length,
                 itemBuilder: (ctx, i) {
                   final m = _messages[i];
                   final baseCard = m.isEn ? enBubble : ruBubble;
                   final darkCard = cardStyle == 0 ? baseCard.computeLuminance() < 0.4 : dark;
+                  final isFav = _favorites.any((f) => f.id == m.id);
 
                   BoxDecoration cardDeco;
                   if (cardStyle == 1) {
@@ -974,44 +665,68 @@ class _DuskayHomeState extends State<DuskayHome> {
                     child: Container(
                       margin: const EdgeInsets.only(bottom: 10),
                       padding: const EdgeInsets.all(14),
-                      constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.82),
+                      constraints: BoxConstraints(maxWidth: w * 0.84),
                       decoration: cardDeco,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            topText,
-                            style: TextStyle(
-                              fontSize: translationFirst ? fontSize : fontSize - 3,
-                              fontWeight: translationFirst ? FontWeight.bold : FontWeight.normal,
-                              color: darkCard ? Colors.white : Colors.black87,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            bottomText,
-                            style: TextStyle(
-                              fontSize: translationFirst ? fontSize - 3 : fontSize,
-                              fontWeight: translationFirst ? FontWeight.normal : FontWeight.bold,
-                              color: darkCard ? Colors.white : Colors.black,
-                            ),
-                          ),
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                icon: Icon(Icons.volume_up, size: 21, color: darkCard ? Colors.white : Colors.black87),
-                                onPressed: () => _speak(m.trans, !m.isEn),
+                          if (m.type == 'sticker')
+                            Text(m.orig, style: const TextStyle(fontSize: 40))
+                          else ...[
+                            Text(
+                              topText,
+                              style: TextStyle(
+                                fontSize: translationFirst ? fontSize : fontSize - 3,
+                                fontWeight: translationFirst ? FontWeight.bold : FontWeight.normal,
+                                color: darkCard ? Colors.white : Colors.black87,
                               ),
-                              IconButton(
-                                icon: Icon(Icons.stop_circle_outlined, size: 20, color: darkCard ? Colors.white70 : Colors.black54),
-                                onPressed: () async {
-                                  await _tts.stop();
-                                  await _player.stop();
-                                },
+                            ),
+                            if (m.type == 'text') ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                bottomText,
+                                style: TextStyle(
+                                  fontSize: translationFirst ? fontSize - 3 : fontSize,
+                                  fontWeight: translationFirst ? FontWeight.normal : FontWeight.bold,
+                                  color: darkCard ? Colors.white : Colors.black,
+                                ),
                               ),
                             ],
-                          ),
+                          ],
+                          if (m.type == 'location' && m.extra != null)
+                            TextButton.icon(
+                              icon: const Icon(Icons.map, color: Colors.red),
+                              label: const Text('Открыть точку на карте'),
+                              onPressed: () => launchUrl(Uri.parse(m.extra!), mode: LaunchMode.externalApplication),
+                            ),
+                          if (m.type == 'text')
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  icon: Icon(Icons.volume_up, size: 20, color: darkCard ? Colors.white : Colors.black87),
+                                  onPressed: () => _speak(m.trans, !m.isEn),
+                                ),
+                                IconButton(
+                                  icon: Text('0.7x', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: darkCard ? Colors.white70 : Colors.black54)),
+                                  tooltip: 'Медленно',
+                                  onPressed: () => _speak(m.trans, !m.isEn, slow: true),
+                                ),
+                                IconButton(
+                                  icon: Icon(isFav ? Icons.star : Icons.star_border, size: 20, color: isFav ? Colors.amber : (darkCard ? Colors.white70 : Colors.black54)),
+                                  onPressed: () {
+                                    setState(() {
+                                      if (isFav) {
+                                        _favorites.removeWhere((f) => f.id == m.id);
+                                      } else {
+                                        _favorites.add(m);
+                                      }
+                                    });
+                                    _saveLists();
+                                  },
+                                ),
+                              ],
+                            ),
                         ],
                       ),
                     ),
@@ -1019,104 +734,325 @@ class _DuskayHomeState extends State<DuskayHome> {
                 },
               ),
             ),
+          ],
+        ),
+
+        // Перемещаемая панель ввода
+        _positionedControl(
+          pos: curInput,
+          maxW: 24.0,
+          maxH: h - 65,
+          onMove: (o) => setState(() => _inputPos = o),
+          child: Container(
+            width: w - 24,
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            decoration: BoxDecoration(
+              color: dark ? Colors.grey.shade900 : Colors.white,
+              borderRadius: BorderRadius.circular(cornerRadius + 4),
+              boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 6)],
+            ),
+            child: Row(
+              children: [
+                BouncyButton(
+                  color: topColor,
+                  radius: cornerRadius,
+                  onTap: () => setState(() => _manualIsEn = !_manualIsEn),
+                  child: Text(_manualIsEn ? 'EN' : 'RU', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                ),
+                IconButton(
+                  icon: Icon(Icons.add_circle_outline, color: topColor),
+                  onPressed: _showAttachmentMenu,
+                ),
+                Expanded(
+                  child: TextField(
+                    controller: _inputCtrl,
+                    style: TextStyle(color: dark ? Colors.white : Colors.black),
+                    decoration: const InputDecoration(hintText: 'Написать...', isDense: true, border: InputBorder.none),
+                  ),
+                ),
+                BouncyButton(
+                  color: topColor,
+                  radius: cornerRadius,
+                  onTap: () {
+                    _handleText(_inputCtrl.text, _manualIsEn);
+                    _inputCtrl.clear();
+                  },
+                  child: const Icon(Icons.send, color: Colors.white, size: 20),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (!textOnlyMode) ...[
+          _positionedControl(
+            pos: curEn,
+            maxW: w - (w / 2 - 17),
+            maxH: h - 60,
+            onMove: (o) => setState(() => _enBtnPos = o),
+            child: SizedBox(
+              width: w / 2 - 17,
+              child: BouncyButton(
+                color: (_isListening && _listeningEn) ? Colors.red : const Color(0xFF0284C7),
+                radius: cornerRadius,
+                onTap: () => _listen(true),
+                child: const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.mic, color: Colors.white),
+                    SizedBox(width: 6),
+                    Text('Англ', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          _positionedControl(
+            pos: curRu,
+            maxW: w - (w / 2 - 17),
+            maxH: h - 60,
+            onMove: (o) => setState(() => _ruBtnPos = o),
+            child: SizedBox(
+              width: w / 2 - 17,
+              child: BouncyButton(
+                color: (_isListening && !_listeningEn) ? Colors.red : const Color(0xFF16A34A),
+                radius: cornerRadius,
+                onTap: () => _listen(false),
+                child: const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.mic, color: Colors.white),
+                    SizedBox(width: 6),
+                    Text('Русс', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = bgColor.computeLuminance() < 0.4;
+
+    if (!_unlocked && _pinCode.isNotEmpty) {
+      return Scaffold(
+        backgroundColor: bgColor,
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.lock, size: 54, color: topColor),
+                const SizedBox(height: 12),
+                const Text('Введите PIN-код Duskay', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _pinEnterCtrl,
+                  keyboardType: TextInputType.number,
+                  obscureText: true,
+                  maxLength: 4,
+                  textAlign: TextAlign.center,
+                  decoration: const InputDecoration(border: OutlineInputBorder()),
+                ),
+                const SizedBox(height: 12),
+                BouncyButton(
+                  color: topColor,
+                  radius: cornerRadius,
+                  onTap: () {
+                    if (_pinEnterCtrl.text.trim() == _pinCode) {
+                      setState(() => _unlocked = true);
+                    }
+                  },
+                  child: const Text('Войти', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final sz = MediaQuery.of(context).size;
+    final pad = MediaQuery.of(context).padding;
+    final bodyH = sz.height - pad.top - pad.bottom - 125;
+
+    final pages = [
+      _buildChatPage(sz.width, bodyH, dark),
+      CallsTab(
+        topColor: topColor,
+        cornerRadius: cornerRadius,
+        roomCode: _roomCode,
+        iAmEnglishSide: _iAmEnglishSide,
+        peerStatus: _peerStatus,
+        callHistory: _callHistory,
+        onJoinRoom: _startRoomSync,
+        onLeaveRoom: () {
+          _syncTimer?.cancel();
+          setState(() {
+            _roomCode = null;
+            _peerStatus = 'Офлайн';
+            _status = 'Онлайн • Готов';
+          });
+        },
+        onAddCall: (rec) {
+          setState(() => _callHistory.add(rec));
+          _saveLists();
+        },
+      ),
+      DictTab(
+        topColor: topColor,
+        cornerRadius: cornerRadius,
+        favorites: _favorites,
+        notes: _notes,
+        totalMessages: _messages.length,
+        totalWords: _totalWords,
+        totalCalls: _callHistory.length,
+        onSpeak: (t, en) => _speak(t, en),
+        onRemoveFavorite: (id) {
+          setState(() => _favorites.removeWhere((f) => f.id == id));
+          _saveLists();
+        },
+        onSaveNotes: (txt) {
+          _notes = txt;
+          _saveAll();
+        },
+      ),
+      SettingsTab(
+        bgColor: bgColor,
+        enBubble: enBubble,
+        ruBubble: ruBubble,
+        topColor: topColor,
+        cornerRadius: cornerRadius,
+        fontSize: fontSize,
+        cardStyle: cardStyle,
+        translationFirst: translationFirst,
+        doNotDisturb: doNotDisturb,
+        textOnlyMode: textOnlyMode,
+        pinCode: _pinCode,
+        enVoices: _enVoices,
+        ruVoices: _ruVoices,
+        selectedEnVoice: _selectedEnVoice,
+        selectedRuVoice: _selectedRuVoice,
+        enRate: _enRate,
+        ruRate: _ruRate,
+        elevenApiKey: _elevenApiKey,
+        clonedVoiceId: _clonedVoiceId,
+        useClonedVoice: _useClonedVoice,
+        offlineDownloaded: _offlineDownloaded,
+        isDownloadingOffline: _isDownloadingOffline,
+        onColorsChanged: (bg, en, ru, top) {
+          setState(() {
+            bgColor = bg;
+            enBubble = en;
+            ruBubble = ru;
+            topColor = top;
+          });
+          _saveAll();
+        },
+        onStyleChanged: (rad, fnt, st, tf) {
+          setState(() {
+            cornerRadius = rad;
+            fontSize = fnt;
+            cardStyle = st;
+            translationFirst = tf;
+          });
+          _saveAll();
+        },
+        onPrivacyChanged: (dnd, to, pin) {
+          setState(() {
+            doNotDisturb = dnd;
+            textOnlyMode = to;
+            _pinCode = pin;
+          });
+          _saveAll();
+        },
+        onVoicesChanged: (enV, ruV, enR, ruR) {
+          setState(() {
+            _selectedEnVoice = enV;
+            _selectedRuVoice = ruV;
+            _enRate = enR;
+            _ruRate = ruR;
+          });
+          _saveAll();
+        },
+        onCloneChanged: (key, id, use) {
+          setState(() {
+            _elevenApiKey = key;
+            _clonedVoiceId = id;
+            _useClonedVoice = use;
+          });
+          _saveAll();
+        },
+        onDownloadOffline: _downloadOfflineModels,
+        onStartDragMode: () => setState(() {
+          _tabIndex = 0;
+          _dragMode = true;
+        }),
+        onExportBackup: () {
+          final text = _messages.map((m) => '[${m.isEn ? "EN" : "RU"}] ${m.orig} -> ${m.trans}').join('\n');
+          Share.share(text.isEmpty ? 'История чата Duskay пуста' : text);
+        },
+        onClearChat: () {
+          setState(() {
+            _messages.clear();
+            _seenIds.clear();
+          });
+          _saveLists();
+        },
+        onTestSpeak: (t, en) => _speak(t, en),
+      ),
+    ];
+
+    return Scaffold(
+      backgroundColor: bgColor,
+      resizeToAvoidBottomInset: false,
+      body: SafeArea(
+        child: Column(
+          children: [
             Container(
-              padding: const EdgeInsets.all(10),
-              color: dark ? Colors.black54 : Colors.white,
-              child: Column(
+              margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: topColor,
+                borderRadius: BorderRadius.circular(24),
+                boxShadow: [BoxShadow(color: topColor.withValues(alpha: 0.35), blurRadius: 10, offset: const Offset(0, 4))],
+              ),
+              child: Row(
                 children: [
-                  _draggableWrapper(
-                    offset: _inputBarOffset,
-                    onDrag: (o) => setState(() => _inputBarOffset = o),
-                    child: Row(
+                  const Icon(Icons.graphic_eq, color: Colors.white, size: 22),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        BouncyButton(
-                          color: topColor,
-                          radius: cornerRadius,
-                          onTap: () => setState(() => _manualIsEn = !_manualIsEn),
-                          child: Text(_manualIsEn ? 'EN' : 'RU', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: TextField(
-                            controller: _inputCtrl,
-                            style: TextStyle(color: dark ? Colors.white : Colors.black),
-                            decoration: InputDecoration(
-                              hintText: 'Написать текстом...',
-                              isDense: true,
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(cornerRadius)),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        IconButton(
-                          icon: Icon(Icons.chat_bubble_outline, color: topColor),
-                          tooltip: 'Быстрые фразы',
-                          onPressed: () => showQuickPhrasesSheet(
-                            context: context,
-                            onSelect: (txt, isEn) => _handleText(txt, isEn),
-                          ),
-                        ),
-                        BouncyButton(
-                          color: topColor,
-                          radius: cornerRadius,
-                          onTap: () {
-                            _handleText(_inputCtrl.text, _manualIsEn);
-                            _inputCtrl.clear();
-                          },
-                          child: const Icon(Icons.send, color: Colors.white, size: 20),
-                        ),
+                        Text(_roomCode == null ? 'Duskay' : 'Комната $_roomCode', style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
+                        Text(_status, style: const TextStyle(color: Colors.white70, fontSize: 11), overflow: TextOverflow.ellipsis),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _draggableWrapper(
-                          offset: _enBtnOffset,
-                          onDrag: (o) => setState(() => _enBtnOffset = o),
-                          child: BouncyButton(
-                            color: (_isListening && _listeningEn) ? Colors.red : const Color(0xFF0284C7),
-                            radius: cornerRadius,
-                            onTap: () => _listen(true),
-                            child: const Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(Icons.mic, color: Colors.white),
-                                SizedBox(width: 6),
-                                Text('Англ', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _draggableWrapper(
-                          offset: _ruBtnOffset,
-                          onDrag: (o) => setState(() => _ruBtnOffset = o),
-                          child: BouncyButton(
-                            color: (_isListening && !_listeningEn) ? Colors.red : const Color(0xFF16A34A),
-                            radius: cornerRadius,
-                            onTap: () => _listen(false),
-                            child: const Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(Icons.mic, color: Colors.white),
-                                SizedBox(width: 6),
-                                Text('Русс', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                  if (doNotDisturb) const Icon(Icons.notifications_off, color: Colors.amber, size: 20),
                 ],
               ),
             ),
+            Expanded(child: pages[_tabIndex]),
           ],
         ),
+      ),
+      bottomNavigationBar: BottomNavigationBar(
+        currentIndex: _tabIndex,
+        onTap: (i) => setState(() => _tabIndex = i),
+        type: BottomNavigationBarType.fixed,
+        selectedItemColor: topColor,
+        items: const [
+          BottomNavigationBarItem(icon: Icon(Icons.chat_bubble), label: 'Чат'),
+          BottomNavigationBarItem(icon: Icon(Icons.call), label: 'Звонки'),
+          BottomNavigationBarItem(icon: Icon(Icons.book), label: 'Словарь'),
+          BottomNavigationBarItem(icon: Icon(Icons.settings), label: 'Настройки'),
+        ],
       ),
     );
   }
