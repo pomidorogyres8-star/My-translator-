@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build Duskay APK
 on: [push]
 jobs:
   build:
@@ -12,11 +12,35 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
-      - run: flutter create . --platforms=android
+      - run: flutter create . --platforms=android --project-name duskay
       - run: |
-          sed -i 's/<application/ <uses-permission android:name="android.permission.RECORD_AUDIO"\/>\n<uses-permission android:name="android.permission.INTERNET"\/>\n<application/' android/app/src/main/AndroidManifest.xml
+          sed -i 's/android:label="duskay"/android:label="Duskay"/' android/app/src/main/AndroidManifest.xml
+          sed -i 's/<application/<uses-permission android:name="android.permission.RECORD_AUDIO"\/>\n<uses-permission android:name="android.permission.INTERNET"\/>\n<uses-permission android:name="android.permission.CAMERA"\/>\n<application/' android/app/src/main/AndroidManifest.xml
+          python3 -c "
+          import zlib, struct
+          def make_png(size):
+              raw = bytearray()
+              c = size // 2
+              for y in range(size):
+                  raw.append(0)
+                  for x in range(size):
+                      dx, dy = x - c, y - c
+                      d = (dx*dx + dy*dy) ** 0.5
+                      if d < size * 0.22:
+                          raw.extend([255, 255, 255, 255])
+                      elif size * 0.28 < d < size * 0.34:
+                          raw.extend([196, 181, 253, 255])
+                      else:
+                          raw.extend([109, 40, 217, 255])
+              def chunk(t, b):
+                  return struct.pack('>I', len(b)) + t + b + struct.pack('>I', zlib.crc32(t + b) & 0xffffffff)
+              ihdr = struct.pack('>IIBBBBB', size, size, 8, 6, 0, 0, 0)
+              return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', ihdr) + chunk(b'IDAT', zlib.compress(bytes(raw))) + chunk(b'IEND', b'')
+          for folder, sz in [('mipmap-mdpi',48),('mipmap-hdpi',72),('mipmap-xhdpi',96),('mipmap-xxhdpi',144),('mipmap-xxxhdpi',192)]:
+              open(f'android/app/src/main/res/{folder}/ic_launcher.png', 'wb').write(make_png(sz))
+          "
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
-          name: app-release
+          name: Duskay
           path: build/app/outputs/flutter-apk/app-release.apk
