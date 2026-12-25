@@ -753,6 +753,46 @@ class _DuskayHomeState extends State<DuskayHome> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: OutlinedButton.icon(
+                        icon: const Icon(Icons.videocam),
+                      label: const Text('Видео'),
+                      onPressed: () {
+                        if (codeCtrl.text.trim().isNotEmpty) {
+                          DuskayServices.launchCallRoom(codeCtrl.text.trim(), true);
+                        }
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          actions: [
+            if (_roomCode != null)
+              TextButton(
+                onPressed: () {
+                  _syncTimer?.cancel();
+                  setState(() {
+                    _roomCode = null;
+                    _status = 'Отключено от комнаты';
+                  });
+                  Navigator.pop(ctx);
+                },
+                child: const Text('Выйти'),
+              ),
+            ElevatedButton(
+              onPressed: () {
+                if (codeCtrl.text.trim().isNotEmpty) {
+                  _startRoomSync(codeCtrl.text.trim(), chooseEn);
+                  Navigator.pop(ctx);
+                }
+              },
+              child: const Text('Текстовый чат'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
   Widget _draggableWrapper({
     required Widget child,
     required Offset offset,
@@ -782,6 +822,7 @@ class _DuskayHomeState extends State<DuskayHome> {
       ),
     );
   }
+
 
   @override
   Widget build(BuildContext context) {
