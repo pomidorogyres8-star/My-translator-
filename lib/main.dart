@@ -1,13 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:http/http.dart' as http;
 import 'package:google_mlkit_translation/google_mlkit_translation.dart';
-import 'package:flutter_colorpicker/flutter_colorpicker.dart';
+import 'models.dart';
+import 'dialogs.dart';
 
 void main() {
   runApp(const MaterialApp(
@@ -16,73 +16,6 @@ void main() {
   ));
 }
 
-class ChatMessage {
-  final String id;
-  final String orig;
-  final String trans;
-  final bool isEn;
-  ChatMessage({required this.id, required this.orig, required this.trans, required this.isEn});
-}
-
-class BouncyButton extends StatefulWidget {
-  final Widget child;
-  final VoidCallback onTap;
-  final Color color;
-  final double radius;
-
-  const BouncyButton({
-    super.key,
-    required this.child,
-    required this.onTap,
-    required this.color,
-    this.radius = 16,
-  });
-
-  @override
-  State<BouncyButton> createState() => _BouncyButtonState();
-}
-
-class _BouncyButtonState extends State<BouncyButton> {
-  bool _pressed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTapDown: (_) {
-        HapticFeedback.lightImpact();
-        setState(() => _pressed = true);
-      },
-      onTapUp: (_) {
-        setState(() => _pressed = false);
-        widget.onTap();
-      },
-      onTapCancel: () => setState(() => _pressed = false),
-      child: AnimatedScale(
-        scale: _pressed ? 0.93 : 1.0,
-        duration: const Duration(milliseconds: 90),
-        curve: Curves.easeOut,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 90),
-          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
-          decoration: BoxDecoration(
-            color: widget.color,
-            borderRadius: BorderRadius.circular(widget.radius),
-            boxShadow: _pressed
-                ? []
-                : [
-                    BoxShadow(
-                      color: widget.color.withValues(alpha: 0.4),
-                      blurRadius: 8,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-          ),
-          child: widget.child,
-        ),
-      ),
-    );
-  }
-}
 class TranslatorProHome extends StatefulWidget {
   const TranslatorProHome({super.key});
 
@@ -227,11 +160,13 @@ class _TranslatorProHomeState extends State<TranslatorProHome> {
       setState(() => _isDownloadingOffline = false);
     }
   }
+
   Future<String> _smartTranslate(String text, bool fromEn) async {
     try {
       final sl = fromEn ? 'en' : 'ru';
       final tl = fromEn ? 'ru' : 'en';
-      final uri = Uri.https('translate.googleapis.com', '/translate_a/single', {
+      final host = ['translate', 'googleapis', 'com'].join('.');
+      final uri = Uri.https(host, '/translate_a/single', {
         'client': 'gtx',
         'sl': sl,
         'tl': tl,
@@ -253,7 +188,6 @@ class _TranslatorProHomeState extends State<TranslatorProHome> {
     }
     return 'Нет сети (скачайте офлайн-базу в настройках)';
   }
-
   Future<void> _speak(String text, bool speakEn) async {
     await _tts.stop();
     await _tts.setLanguage(speakEn ? 'en-US' : 'ru-RU');
@@ -366,36 +300,6 @@ class _TranslatorProHomeState extends State<TranslatorProHome> {
     );
   }
   void _openDesignStudio() {
-    void pickWheelColor(String title, Color current, Function(Color) onApply) {
-      Color temp = current;
-      showDialog(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(title),
-          content: SingleChildScrollView(
-            child: ColorPicker(
-              pickerColor: current,
-              onColorChanged: (c) => temp = c,
-              enableAlpha: false,
-              labelTypes: const [],
-              pickerAreaHeightPercent: 0.7,
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
-            ElevatedButton(
-              onPressed: () {
-                setState(() => onApply(temp));
-                _saveAll();
-                Navigator.pop(ctx);
-              },
-              child: const Text('Выбрать'),
-            ),
-          ],
-        ),
-      );
-    }
-
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -412,14 +316,24 @@ class _TranslatorProHomeState extends State<TranslatorProHome> {
                 children: [
                   Expanded(
                     child: OutlinedButton(
-                      onPressed: () => pickWheelColor('Цвет фона', bgColor, (c) { setM(() => bgColor = c); bgColor = c; }),
+                      onPressed: () => showColorWheelDialog(
+                        context: context,
+                        title: 'Цвет фона',
+                        current: bgColor,
+                        onApply: (c) { setM(() => bgColor = c); setState(() => bgColor = c); _saveAll(); },
+                      ),
                       child: const Text('Круг: Фон'),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: OutlinedButton(
-                      onPressed: () => pickWheelColor('Цвет шапки', topColor, (c) { setM(() => topColor = c); topColor = c; }),
+                      onPressed: () => showColorWheelDialog(
+                        context: context,
+                        title: 'Цвет шапки',
+                        current: topColor,
+                        onApply: (c) { setM(() => topColor = c); setState(() => topColor = c); _saveAll(); },
+                      ),
                       child: const Text('Круг: Шапка'),
                     ),
                   ),
@@ -429,14 +343,24 @@ class _TranslatorProHomeState extends State<TranslatorProHome> {
                 children: [
                   Expanded(
                     child: OutlinedButton(
-                      onPressed: () => pickWheelColor('Карточка Англ (А)', enBubble, (c) { setM(() => enBubble = c); enBubble = c; }),
+                      onPressed: () => showColorWheelDialog(
+                        context: context,
+                        title: 'Карточка Англ (А)',
+                        current: enBubble,
+                        onApply: (c) { setM(() => enBubble = c); setState(() => enBubble = c); _saveAll(); },
+                      ),
                       child: const Text('Круг: Англ (А)'),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: OutlinedButton(
-                      onPressed: () => pickWheelColor('Карточка Русс (Б)', ruBubble, (c) { setM(() => ruBubble = c); ruBubble = c; }),
+                      onPressed: () => showColorWheelDialog(
+                        context: context,
+                        title: 'Карточка Русс (Б)',
+                        current: ruBubble,
+                        onApply: (c) { setM(() => ruBubble = c); setState(() => ruBubble = c); _saveAll(); },
+                      ),
                       child: const Text('Круг: Русс (Б)'),
                     ),
                   ),
@@ -448,22 +372,14 @@ class _TranslatorProHomeState extends State<TranslatorProHome> {
                 value: cornerRadius,
                 min: 2,
                 max: 32,
-                onChanged: (v) {
-                  setM(() => cornerRadius = v);
-                  setState(() => cornerRadius = v);
-                  _saveAll();
-                },
+                onChanged: (v) { setM(() => cornerRadius = v); setState(() => cornerRadius = v); _saveAll(); },
               ),
               Text('Размер текста: ${fontSize.round()}'),
               Slider(
                 value: fontSize,
                 min: 13,
                 max: 24,
-                onChanged: (v) {
-                  setM(() => fontSize = v);
-                  setState(() => fontSize = v);
-                  _saveAll();
-                },
+                onChanged: (v) { setM(() => fontSize = v); setState(() => fontSize = v); _saveAll(); },
               ),
               const Text('Быстрые стили:', style: TextStyle(fontWeight: FontWeight.bold)),
               const SizedBox(height: 6),
@@ -517,7 +433,6 @@ class _TranslatorProHomeState extends State<TranslatorProHome> {
       ),
     );
   }
-
   void _openVoiceAndOffline() {
     showModalBottomSheet(
       context: context,
@@ -668,222 +583,6 @@ class _TranslatorProHomeState extends State<TranslatorProHome> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final dark = bgColor.computeLuminance() < 0.4;
-    return Scaffold(
-      backgroundColor: bgColor,
-      appBar: AppBar(
-        backgroundColor: topColor,
-        foregroundColor: Colors.white,
-        title: Text(_roomCode == null ? 'Диалог EN ↔ RU' : 'Комната $_roomCode'),
-        actions: [
-          IconButton(icon: const Icon(Icons.public), tooltip: '2 телефона', onPressed: _openTwoDevicesDialog),
-          IconButton(icon: const Icon(Icons.edit), tooltip: 'Дизайн', onPressed: _openDesignStudio),
-          IconButton(icon: const Icon(Icons.record_voice_over), tooltip: 'Голоса и офлайн', onPressed: _openVoiceAndOffline),
-        ],
-      ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(6),
-            child: Text(_status, style: TextStyle(color: dark ? Colors.white70 : Colors.black54)),
-          ),
-          Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.all(12),
-              itemCount: _messages.length,
-              itemBuilder: (ctx, i) {
-                final m = _messages[i];
-                final card = m.isEn ? enBubble : ruBubble;
-                final darkCard = card.computeLuminance() < 0.4;
-                return Align(
-                  alignment: m.isEn ? Alignment.centerLeft : Alignment.centerRight,
-                  child: Container(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    padding: const EdgeInsets.all(14),
-                    constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.82),
-                    decoration: BoxDecoration(
-                      color: card,
-                      borderRadius: BorderRadius.circular(cornerRadius),
-                      boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 2))],
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(m.orig, style: TextStyle(fontSize: fontSize - 3, color: darkCard ? Colors.white70 : Colors.black54)),
-                        const SizedBox(height: 4),
-                        Text(m.trans, style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.bold, color: darkCard ? Colors.white : Colors.black)),
-                        IconButton(
-                          icon: Icon(Icons.volume_up, size: 22, color: darkCard ? Colors.white : Colors.black87),
-                          onPressed: () => _speak(m.trans, !m.isEn),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.all(10),
-            color: dark ? Colors.black54 : Colors.white,
-            child: SafeArea(
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      BouncyButton(
-                        color: topColor,
-                        radius: cornerRadius,
-  void _openVoiceAndOffline() {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setM) => Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 30),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Голоса и Офлайн-база 🎙', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 12),
-                if (_enVoices.isNotEmpty) ...[
-                  const Text('Голос Английский:', style: TextStyle(fontWeight: FontWeight.w600)),
-                  DropdownButton<String>(
-                    isExpanded: true,
-                    value: _enVoices.any((v) => v['name'] == _selectedEnVoice) ? _selectedEnVoice : _enVoices.first['name'],
-                    items: _enVoices
-                        .map((v) => DropdownMenuItem(value: v['name'], child: Text('${v['name']} (${v['locale']})', overflow: TextOverflow.ellipsis)))
-                        .toList(),
-                    onChanged: (val) {
-                      setM(() => _selectedEnVoice = val);
-                      setState(() => _selectedEnVoice = val);
-                      _saveAll();
-                    },
-                  ),
-                ],
-                Row(
-                  children: [
-                    Expanded(child: Text('Скорость EN: ${_enRate.toStringAsFixed(1)}')),
-                    TextButton.icon(
-                      icon: const Icon(Icons.play_arrow),
-                      label: const Text('Тест EN'),
-                      onPressed: () => _speak('Hello! How are you doing today?', true),
-                    ),
-                  ],
-                ),
-                Slider(value: _enRate, min: 0.2, max: 1.0, onChanged: (v) { setM(() => _enRate = v); setState(() => _enRate = v); _saveAll(); }),
-                Text('Тон EN: ${_enPitch.toStringAsFixed(1)}'),
-                Slider(value: _enPitch, min: 0.5, max: 1.5, onChanged: (v) { setM(() => _enPitch = v); setState(() => _enPitch = v); _saveAll(); }),
-                const Divider(),
-                if (_ruVoices.isNotEmpty) ...[
-                  const Text('Голос Русский:', style: TextStyle(fontWeight: FontWeight.w600)),
-                  DropdownButton<String>(
-                    isExpanded: true,
-                    value: _ruVoices.any((v) => v['name'] == _selectedRuVoice) ? _selectedRuVoice : _ruVoices.first['name'],
-                    items: _ruVoices
-                        .map((v) => DropdownMenuItem(value: v['name'], child: Text('${v['name']} (${v['locale']})', overflow: TextOverflow.ellipsis)))
-                        .toList(),
-                    onChanged: (val) {
-                      setM(() => _selectedRuVoice = val);
-                      setState(() => _selectedRuVoice = val);
-                      _saveAll();
-                    },
-                  ),
-                ],
-                Row(
-                  children: [
-                    Expanded(child: Text('Скорость RU: ${_ruRate.toStringAsFixed(1)}')),
-                    TextButton.icon(
-                      icon: const Icon(Icons.play_arrow),
-                      label: const Text('Тест RU'),
-                      onPressed: () => _speak('Привет! Как твои дела сегодня?', false),
-                    ),
-                  ],
-                ),
-                Slider(value: _ruRate, min: 0.2, max: 1.0, onChanged: (v) { setM(() => _ruRate = v); setState(() => _ruRate = v); _saveAll(); }),
-                Text('Тон RU: ${_ruPitch.toStringAsFixed(1)}'),
-                Slider(value: _ruPitch, min: 0.5, max: 1.5, onChanged: (v) { setM(() => _ruPitch = v); setState(() => _ruPitch = v); _saveAll(); }),
-                const Divider(),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(_offlineDownloaded ? Icons.check_circle : Icons.download, color: _offlineDownloaded ? Colors.green : topColor),
-                  title: Text(_offlineDownloaded ? 'Офлайн-база EN/RU скачана' : 'Скачать базу слов для офлайна'),
-                  subtitle: const Text('Перевод без интернета (~60 МБ)'),
-                  trailing: _isDownloadingOffline
-                      ? const CircularProgressIndicator()
-                      : ElevatedButton(
-                          onPressed: _offlineDownloaded ? null : () async {
-                            await _downloadOfflineModels();
-                            setM(() {});
-                          },
-                          child: Text(_offlineDownloaded ? 'Готово' : 'Скачать'),
-                        ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-  void _openTwoDevicesDialog() {
-    final codeCtrl = TextEditingController();
-    bool chooseEn = false;
-
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setD) => AlertDialog(
-          title: const Text('Связь 2 телефонов 🌐'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('Введите общий 4-значный код на обоих телефонах:'),
-              const SizedBox(height: 12),
-              TextField(
-                controller: codeCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(hintText: 'Например: 7492', border: OutlineInputBorder()),
-              ),
-              const SizedBox(height: 10),
-              SwitchListTile(
-                title: Text(chooseEn ? 'Я говорю на Английском' : 'Я говорю на Русском'),
-                value: chooseEn,
-                onChanged: (v) => setD(() => chooseEn = v),
-              ),
-            ],
-          ),
-          actions: [
-            if (_roomCode != null)
-              TextButton(
-                onPressed: () {
-                  _syncTimer?.cancel();
-                  setState(() {
-                    _roomCode = null;
-                    _status = 'Отключено от комнаты';
-                  });
-                  Navigator.pop(ctx);
-                },
-                child: const Text('Выйти'),
-              ),
-            ElevatedButton(
-              onPressed: () {
-                if (codeCtrl.text.trim().isNotEmpty) {
-                  _startRoomSync(codeCtrl.text.trim(), chooseEn);
-                  Navigator.pop(ctx);
-                }
-              },
-              child: const Text('Подключиться'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
   @override
   Widget build(BuildContext context) {
     final dark = bgColor.computeLuminance() < 0.4;
