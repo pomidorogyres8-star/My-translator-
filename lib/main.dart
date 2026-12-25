@@ -231,7 +231,7 @@ class _TranslatorProHomeState extends State<TranslatorProHome> {
     try {
       final sl = fromEn ? 'en' : 'ru';
       final tl = fromEn ? 'ru' : 'en';
-      final uri = Uri.https('https://googleapis.com', '/translate_a/single', {
+      final uri = Uri.https('translate.googleapis.com', '/translate_a/single', {
         'client': 'gtx',
         'sl': sl,
         'tl': tl,
