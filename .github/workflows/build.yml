@@ -18,6 +18,8 @@ jobs:
           sed -i 's/android:label="duskay"/android:label="Daskay"/g' android/app/src/main/AndroidManifest.xml
           sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/><uses-permission android:name="android.permission.RECORD_AUDIO"\/><uses-permission android:name="android.permission.CAMERA"\/><uses-permission android:name="android.permission.USE_BIOMETRIC"\/><uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"\/><application/' android/app/src/main/AndroidManifest.xml
           sed -i 's/FlutterActivity/FlutterFragmentActivity/g' android/app/src/main/kotlin/com/example/duskay/MainActivity.kt || true
+          echo "-dontwarn com.google.mlkit.**" > android/app/proguard-rules.pro
+          sed -i 's/signingConfig = signingConfigs.getByName("debug")/signingConfig = signingConfigs.getByName("debug"); isMinifyEnabled = false; isShrinkResources = false/' android/app/build.gradle.kts || true
           python3 -c "
           import zlib, struct, os
           def make_png(size):
@@ -42,7 +44,7 @@ jobs:
               os.makedirs(f'android/app/src/main/res/{folder}', exist_ok=True)
               open(f'android/app/src/main/res/{folder}/ic_launcher.png','wb').write(make_png(sz))
           "
-      - run: flutter build apk --release --no-shrink
+      - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
           name: Daskay-Global-APK
