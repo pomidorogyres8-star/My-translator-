@@ -119,7 +119,7 @@ class SettingsTab extends StatefulWidget {
   State<SettingsTab> createState() => _SettingsTabState();
 }
 class _SettingsTabState extends State<SettingsTab> {
-  int _cat = 0; // 0: Профиль, 1: Темы и Обои, 2: Голос и Офлайн, 3: Приватность
+  int _cat = 0;
   late TextEditingController _pinCtrl;
   late TextEditingController _nameCtrl;
   late TextEditingController _tagCtrl;
@@ -216,7 +216,6 @@ class _SettingsTabState extends State<SettingsTab> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 96),
       children: [
-        // Карточка-визитка профиля Daskay ID
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
@@ -266,8 +265,6 @@ class _SettingsTabState extends State<SettingsTab> {
           ),
         ),
         const SizedBox(height: 12),
-
-        // 4 категории настроек
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
@@ -308,7 +305,7 @@ class _SettingsTabState extends State<SettingsTab> {
                 )).toList(),
           ),
           const SizedBox(height: 12),
-          Text(ru ? 'Авторские аватарки Daskay (6 вариантов):' : 'Daskay Avatars (6 presets):', style: const TextStyle(fontWeight: FontWeight.bold)),
+          Text(ru ? 'Авторские аватарки Daskay:' : 'Daskay Avatars:', style: const TextStyle(fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           SizedBox(
             height: 62,
@@ -404,7 +401,7 @@ class _SettingsTabState extends State<SettingsTab> {
             children: [
               Expanded(child: OutlinedButton(onPressed: () => showColorWheelDialog(context: context, title: ru ? 'Фон' : 'BG', current: widget.bgColor, onApply: (c) => widget.onColorsChanged(c, widget.enBubble, widget.ruBubble, widget.topColor, widget.textColor)), child: Text(ru ? 'Круг: Фон' : 'BG'))),
               const SizedBox(width: 6),
-              Expanded(child: OutlinedButton(onPressed: () => showColorWheelDialog(context: context, title: ru ? 'Шапка и кнопки' : 'Accent', current: widget.topColor, onApply: (c) => widget.onColorsChanged(widget.bgColor, widget.enBubble, widget.ruBubble, c, widget.textColor)), child: Text(ru ? 'Круг: Акцент' : 'Accent'))),
+              Expanded(child: OutlinedButton(onPressed: () => showColorWheelDialog(context: context, title: ru ? 'Шапка' : 'Accent', current: widget.topColor, onApply: (c) => widget.onColorsChanged(widget.bgColor, widget.enBubble, widget.ruBubble, c, widget.textColor)), child: Text(ru ? 'Круг: Акцент' : 'Accent'))),
             ],
           ),
           Row(
@@ -415,7 +412,7 @@ class _SettingsTabState extends State<SettingsTab> {
             ],
           ),
           const SizedBox(height: 10),
-          Text(ru ? 'Узор обоев (как в Telegram):' : 'Wallpaper Pattern:', style: const TextStyle(fontWeight: FontWeight.bold)),
+          Text(ru ? 'Узор обоев:' : 'Wallpaper Pattern:', style: const TextStyle(fontWeight: FontWeight.bold)),
           const SizedBox(height: 6),
           Wrap(
             spacing: 6,
@@ -436,29 +433,189 @@ class _SettingsTabState extends State<SettingsTab> {
                   label: Text(ru ? 'Фото-обои из галереи' : 'Gallery Wallpaper'),
                   onPressed: () async {
                     final img = await ImagePicker().pickImage(source: ImageSource.gallery);
-          TextButton(
-            onPressed: _showPrivacyPolicy,
-            child: Text(ru ? 'Политика и Правила (16+)' : 'Policy & Terms (16+)'),
+                    if (img != null) widget.onWallpaperChanged(img.path, widget.wallpaperPattern);
+                  },
+                ),
+              ),
+              if (widget.wallpaperPath != null)
+                IconButton(icon: const Icon(Icons.close), onPressed: () => widget.onWallpaperChanged(null, widget.wallpaperPattern)),
+            ],
           ),
+          const SizedBox(height: 6),
+          Text('${ru ? "Углы" : "Radius"}: ${widget.cornerRadius.round()} • ${ru ? "Шрифт" : "Font"}: ${widget.fontSize.round()}'),
+          Slider(activeColor: widget.topColor, value: widget.cornerRadius, min: 4, max: 30, onChanged: (v) => widget.onStyleChanged(v, widget.fontSize, widget.cardStyle, widget.translationFirst)),
+          Slider(activeColor: widget.topColor, value: widget.fontSize, min: 13, max: 23, onChanged: (v) => widget.onStyleChanged(widget.cornerRadius, v, widget.cardStyle, widget.translationFirst)),
         ],
-      ],
-    );
-  }
+        if (_cat == 2) ...[
+          Text(ru ? 'Голоса озвучки и Офлайн-база' : 'TTS Voices & Offline Base', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          if (widget.enVoices.isNotEmpty)
+            DropdownButton<String>(
+              isExpanded: true,
+              value: widget.enVoices.any((v) => v['name'] == widget.selectedEnVoice) ? widget.selectedEnVoice : widget.enVoices.first['name'],
+              items: widget.enVoices.map((v) => DropdownMenuItem(value: v['name'], child: Text(v['label'] ?? 'EN'))).toList(),
+              onChanged: (val) => widget.onVoicesChanged(val, widget.selectedRuVoice, widget.enRate, widget.ruRate),
+            ),
+          if (widget.ruVoices.isNotEmpty)
+            DropdownButton<String>(
+              isExpanded: true,
+              value: widget.ruVoices.any((v) => v['name'] == widget.selectedRuVoice) ? widget.selectedRuVoice : widget.ruVoices.first['name'],
+              items: widget.ruVoices.map((v) => DropdownMenuItem(value: v['name'], child: Text(v['label'] ?? 'RU'))).toList(),
+              onChanged: (val) => widget.onVoicesChanged(widget.selectedEnVoice, val, widget.enRate, widget.ruRate),
+            ),
+          const SizedBox(height: 10),
+          BouncyButton(
+            color: widget.topColor,
+            radius: widget.cornerRadius,
+            onTap: () async {
+              final picked = await FilePicker.pickFiles(type: FileType.audio);
+              if (picked.isEmpty || picked.first.path == null) return;
+              final profile = await DaskayServices.createLocalVoiceProfile(picked.first.path!);
+              if (profile != null) {
+                setState(() => _statusMsg = '${ru ? "Создан пресет" : "Preset created"}: ${profile['name']}');
+                widget.onLocalVoiceChanged(profile['name'], profile['pitch'], profile['rate'], true);
+              }
+            },
+            child: Center(
+              child: Text(
+                widget.localVoiceName != null
+                    ? '${ru ? "Мой голос" : "My Voice"}: ${widget.localVoiceName}'
+                    : (ru ? 'Клонировать тембр из аудиофайла' : 'Voice Preset from Audio File'),
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ),
+          if (_statusMsg.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(_statusMsg, style: TextStyle(color: widget.topColor, fontSize: 12))),
+          if (widget.localVoiceName != null)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              activeThumbColor: widget.topColor,
+              title: Text(ru ? 'Использовать тембр из файла' : 'Use file voice preset'),
+              value: widget.useLocalVoice,
+              onChanged: (v) => widget.onLocalVoiceChanged(widget.localVoiceName, 1.0, 0.5, v),
+            ),
+          const SizedBox(height: 12),
+          BouncyButton(
+            color: widget.topColor,
+            radius: widget.cornerRadius,
+            onTap: widget.onDownloadOffline,
+            child: Center(
+              child: Text(
+                widget.isDownloadingOffline
+                    ? widget.offlineProgressText
+                    : (widget.offlineDownloaded
+                        ? (ru ? 'Офлайн-база EN/RU готова' : 'Offline EN/RU Ready')
+                        : (ru ? 'Скачать офлайн-базу EN/RU (~60 МБ)' : 'Download Offline EN/RU (~60 MB)')),
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ),
+          if (widget.offlineProgressText.isNotEmpty && !widget.isDownloadingOffline)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(widget.offlineProgressText, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+            ),
+        ],
 
-  Widget _catChip(int index, IconData icon, String label) {
-    final sel = _cat == index;
-    return ChoiceChip(
-      avatar: Icon(icon, size: 16, color: sel ? Colors.white : widget.topColor),
-      label: Text(
-        label,
-        style: TextStyle(color: sel ? Colors.white : null, fontWeight: FontWeight.bold, fontSize: 12),
-      ),
-      selected: sel,
-      selectedColor: widget.topColor,
-      onSelected: (_) => setState(() => _cat = index),
-    );
-  }
-}
+        if (_cat == 3) ...[
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            activeThumbColor: widget.topColor,
+            title: Text(ru ? 'Язык интерфейса: Русский (выкл = English)' : 'Language: English (on = Русский)'),
+            value: ru,
+            onChanged: (v) => widget.onPrivacyChanged(widget.doNotDisturb, widget.textOnlyMode, widget.pinCode, v),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            activeThumbColor: widget.topColor,
+            title: Text(ru ? 'Видимость в поиске по @username' : 'Discoverable by @username'),
+            value: widget.visibleInSearch,
+            onChanged: (v) => widget.onSocialPrivacyChanged(v, widget.blockedTags),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            activeThumbColor: widget.topColor,
+            title: Text(ru ? 'Не беспокоить (без звука)' : 'Do Not Disturb (Mute)'),
+            value: widget.doNotDisturb,
+            onChanged: (v) => widget.onPrivacyChanged(v, widget.textOnlyMode, widget.pinCode, ru),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            activeThumbColor: widget.topColor,
+            title: Text(ru ? 'Только текст (скрыть микрофоны)' : 'Text Only Mode'),
+            value: widget.textOnlyMode,
+            onChanged: (v) => widget.onPrivacyChanged(widget.doNotDisturb, v, widget.pinCode, ru),
+          ),
+          TextField(
+            controller: _pinCtrl,
+            keyboardType: TextInputType.number,
+            maxLength: 4,
+            decoration: InputDecoration(
+              labelText: ru ? 'PIN-код на вход (пусто = выкл)' : 'App PIN Lock (empty = off)',
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(widget.cornerRadius)),
+              isDense: true,
+            ),
+            onChanged: (v) => widget.onPrivacyChanged(widget.doNotDisturb, widget.textOnlyMode, v.trim(), ru),
+          ),
+          const SizedBox(height: 8),
+          Text(ru ? 'Чёрный список (@username):' : 'Blocked Users:', style: const TextStyle(fontWeight: FontWeight.bold)),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _blockCtrl,
+                  decoration: InputDecoration(hintText: '@spammer', isDense: true, border: OutlineInputBorder(borderRadius: BorderRadius.circular(widget.cornerRadius))),
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton(
+                onPressed: () {
+                  if (_blockCtrl.text.trim().isEmpty) return;
+                  final clean = DaskayServices.cleanTag(_blockCtrl.text);
+                  _blockCtrl.clear();
+                  widget.onSocialPrivacyChanged(widget.visibleInSearch, {...widget.blockedTags, clean}.toList());
+                },
+                child: Text(ru ? 'В ЧС' : 'Block'),
+              ),
+            ],
+          ),
+          Wrap(
+            spacing: 6,
+            children: widget.blockedTags.map((b) => Chip(
+                  label: Text(b, style: const TextStyle(fontSize: 12)),
+                  onDeleted: () => widget.onSocialPrivacyChanged(widget.visibleInSearch, widget.blockedTags.where((x) => x != b).toList()),
+                )).toList(),
+          ),
+          const Divider(height: 24),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.backup),
+                  label: Text(ru ? 'Бэкап чата' : 'Backup'),
+                  onPressed: widget.onExportBackup,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.delete_forever),
+                  label: Text(ru ? 'Удалить аккаунт' : 'Delete Data'),
+                  onPressed: widget.onResetAll,
+                ),
+              ),
+            ],
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.mail_outline, color: widget.topColor),
+            title: Text(ru ? 'Написать автору' : 'Email Author'),
+            subtitle: const Text('marat.shakirow@mail.ru'),
+            onTap: () {
+              final mail = ['marat.shakirow', 'mail.ru'].join('@');
+              launchUrl(Uri.parse('mailto:$mail?subject=Daskay%20Feedback'));
+            },
+          ),
           TextButton(
             onPressed: _showPrivacyPolicy,
             child: Text(ru ? 'Политика и Правила (16+)' : 'Policy & Terms (16+)'),
