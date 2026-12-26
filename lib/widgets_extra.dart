@@ -4,7 +4,6 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'models.dart';
@@ -61,6 +60,7 @@ class _ColorWheelPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _ColorWheelPainter old) => old.current != current;
 }
+
 void showStrictPrivacyPolicyDialog(BuildContext context, {required bool isRu, required Color accent}) {
   showDialog(
     context: context,
@@ -88,7 +88,6 @@ void showStrictPrivacyPolicyDialog(BuildContext context, {required bool isRu, re
     ),
   );
 }
-
 void openDaskBrowser(BuildContext context, {String initialUrl = 'ya.ru', required Color accent, required bool isRu}) {
   final urlCtrl = TextEditingController(text: initialUrl);
   bool shieldMode = false;
@@ -162,6 +161,7 @@ void openDaskBrowser(BuildContext context, {String initialUrl = 'ya.ru', require
     ),
   );
 }
+
 class _DrawStroke {
   final List<Offset> points;
   final Color color;
@@ -303,7 +303,6 @@ void openHandwriteCanvasSheet({
     ),
   );
 }
-
 class DaskayAuthScreen extends StatefulWidget {
   final Color accent;
   final bool isRu;
@@ -358,39 +357,6 @@ class _DaskayAuthScreenState extends State<DaskayAuthScreen> {
     _bioCtrl.dispose();
     _pinCtrl.dispose();
     super.dispose();
-  }
-
-  Future<void> _signInGoogle() async {
-    if (!_accepted16Plus) {
-      setState(() => _error = _isRu ? 'Подтвердите возраст 16+ и Правила ✦' : 'Confirm 16+ & Rules ✦');
-      return;
-    }
-    setState(() {
-      _busy = true;
-      _error = '';
-    });
-    try {
-      final acc = await GoogleSignIn().signIn();
-      if (acc != null) {
-        final clean = DaskayServices.cleanTag(acc.email.split('@').first);
-        widget.onAuthenticated(
-          name: acc.displayName ?? 'Daskay User',
-          tag: clean,
-          bio: 'Google Connected ✦',
-          pin: _pinCtrl.text.trim(),
-          avatarPreset: _preset,
-          avatarTint: _tint,
-          isRuLang: _isRu,
-        );
-        return;
-      }
-    } catch (_) {}
-    if (mounted) {
-      setState(() {
-        _busy = false;
-        _error = _isRu ? 'Google вход отменён — можно войти по @username' : 'Google sign-in unavailable — use @username';
-      });
-    }
   }
 
   Future<void> _submitLocal() async {
@@ -460,7 +426,7 @@ class _DaskayAuthScreenState extends State<DaskayAuthScreen> {
                 ChoiceChip(
                   label: Text(_isRu ? 'RU ✦' : 'EN ✦', style: const TextStyle(fontSize: 11)),
                   selected: true,
-                  onSelected: (_) => setState(() => _isRu = !_isRu),
+                  onSelected: (val) => setState(() => _isRu = !_isRu),
                 ),
               ],
             ),
@@ -482,7 +448,7 @@ class _DaskayAuthScreenState extends State<DaskayAuthScreen> {
                 child: ListView.builder(
                   scrollDirection: Axis.horizontal,
                   itemCount: 8,
-                  itemBuilder: (_, i) => GestureDetector(
+                  itemBuilder: (ctx, i) => GestureDetector(
                     onTap: () => setState(() => _preset = i),
                     child: Container(
                       margin: const EdgeInsets.only(right: 6),
@@ -563,7 +529,13 @@ class _DaskayAuthScreenState extends State<DaskayAuthScreen> {
                 Expanded(
                   child: OutlinedButton(
                     style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white24)),
-                    onPressed: _busy ? null : _signInGoogle,
+                    onPressed: () {
+                      if (!_accepted16Plus) {
+                        setState(() => _error = _isRu ? 'Подтвердите 16+ и Правила ✦' : 'Confirm 16+ & Rules ✦');
+                        return;
+                      }
+                      openDaskBrowser(context, initialUrl: 'google.com', accent: widget.accent, isRu: _isRu);
+                    },
                     child: const Text('Google ✦', style: TextStyle(fontSize: 12)),
                   ),
                 ),
