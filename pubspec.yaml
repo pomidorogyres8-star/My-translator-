@@ -1,7 +1,7 @@
 name: duskay
-description: Daskay 5.0 Ultimate Messenger & Translator
+description: Daskay Global Version — Liquid Glass Messenger & Voice Translator
 publish_to: 'none'
-version: 6.0.0+7
+version: 7.0.0+8
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
@@ -14,9 +14,12 @@ dependencies:
   flutter_tts: any
   http: any
   google_mlkit_translation: any
+  google_mlkit_text_recognition: any
   flutter_colorpicker: any
   file_picker: any
   image_picker: any
+  video_player: any
+  local_auth: any
   audioplayers: any
   path_provider: any
   url_launcher: any
@@ -37,7 +40,7 @@ flutter_launcher_icons:
   android: true
   ios: false
   image_path: "assets/icon.png"
-  adaptive_icon_background: "#12101A"
+  adaptive_icon_background: "#0B0A12"
   adaptive_icon_foreground: "assets/icon.png"
 
 flutter:
