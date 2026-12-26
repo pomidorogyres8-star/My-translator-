@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:google_mlkit_translation/google_mlkit_translation.dart';
 import 'package:local_auth/local_auth.dart';
@@ -50,7 +49,7 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
   bool _pinErrorFlash = false;
   String _pinInput = '';
 
-  int _navIndex = 0; // 0=Переводчик ✦, 1=Чаты, 2=Пати, 3=Словарь, 4=Бейджи, 5=Профиль
+  int _navIndex = 0;
   String? _activeThreadId;
 
   Color _bgColor = const Color(0xFF0A0912);
@@ -74,7 +73,6 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
   bool _isRu = true;
   bool _isOriginCreator = false;
   bool _aiAutoSpeak = true;
-
   String _myName = 'Daskay User';
   String _myTag = '@user';
   String _myBio = '';
@@ -149,8 +147,8 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
       DaskayChatThread(id: 'friend', title: 'Друг ✦', tag: '@friend', subtitle: 'Личный чат', avatarPreset: 1, avatarTint: 1),
     ]);
     _messages.addAll([
-      ChatMessage(id: 'g1', chatId: 'guide', orig: 'Добро пожаловать в Daskay Global! Здесь всё работает плавно: сверху крупная вкладка Переводчик ✦, рядом ваши Чаты, сверху — капсула музыки с полными треками.', trans: 'Welcome to Daskay Global! Smooth 120 FPS interface, top Translator ✦, Chats, and full-track music capsule.', isEn: false),
-      ChatMessage(id: 'g2', chatId: 'guide', orig: 'Попробуйте нажать ◈ Нарисовать текст в строке ввода, поговорить с Alter Daskay ✦ или проверить звонок с Alex (New York) на одном телефоне!', trans: 'Try AirWrite canvas, chat with Alter Daskay ✦, or test a solo call with Alex (New York)!', isEn: false),
+      ChatMessage(id: 'g1', chatId: 'guide', orig: 'Добро пожаловать в Daskay Global! Сверху крупная вкладка Переводчик ✦, рядом ваши Чаты, сверху — капсула музыки с полными треками.', trans: 'Welcome to Daskay Global! Smooth 120 FPS interface, top Translator ✦, Chats, and full-track music capsule.', isEn: false),
+      ChatMessage(id: 'g2', chatId: 'guide', orig: 'Нажмите ◈ Нарисовать текст в строке ввода, поговорите с Alter Daskay ✦ или проверьте звонок с Alex (New York) на одном телефоне!', trans: 'Try AirWrite canvas, chat with Alter Daskay ✦, or test a solo call with Alex (New York)!', isEn: false),
     ]);
   }
 
@@ -186,13 +184,11 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
       _notes = p.getString('dask_notes') ?? '';
       _totalMessages = p.getInt('dask_tmsg') ?? 0;
       _totalWords = p.getInt('dask_twords') ?? 0;
-
       final bgInt = p.getInt('dask_bg');
       final topInt = p.getInt('dask_top');
       if (bgInt != null) _bgColor = Color(bgInt);
       if (topInt != null) _topColor = Color(topInt);
       _textColor = _isLightTheme ? const Color(0xFF11131C) : Colors.white;
-
       final thRaw = p.getString('dask_threads');
       if (thRaw != null) {
         _threads.clear();
@@ -210,7 +206,7 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
       _seedInitialThreads();
       if (_appPin.isNotEmpty) _pinLocked = true;
     });
-    Future.delayed(const Duration(milliseconds: 1100), () {
+    Future.delayed(const Duration(milliseconds: 1000), () {
       if (mounted) setState(() => _splashDone = true);
     });
     if (_pinLocked && _biometricEnabled) {
@@ -253,7 +249,6 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
     await p.setString('dask_threads', jsonEncode(_threads.map((e) => e.toJson()).toList()));
     await p.setString('dask_msgs', jsonEncode(_messages.map((e) => e.toJson()).toList()));
   }
-
   Future<void> _speakText(String text, bool isEn) async {
     await _tts.setLanguage(isEn ? 'en-US' : 'ru-RU');
     await _tts.setSpeechRate(_speechRate);
@@ -379,22 +374,48 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
       },
     );
   }
-
   Future<void> _syncDeviceContacts() async {
-    try {
-      if (await FlutterContacts.requestPermission(readonly: true)) {
-        final list = await FlutterContacts.getContacts(withProperties: false);
-        setState(() {
-          for (final c in list.take(25)) {
-            final cid = 'contact_${c.id}';
-            if (!_threads.any((t) => t.id == cid) && c.displayName.trim().isNotEmpty) {
-              _threads.add(DaskayChatThread(id: cid, title: c.displayName.trim(), tag: DaskayServices.cleanTag(c.displayName), subtitle: _isRu ? 'Контакт с телефона' : 'Phone contact', avatarPreset: c.displayName.length % 8, avatarTint: c.displayName.codeUnitAt(0) % 8));
-            }
-          }
-        });
-        _saveState();
-      }
-    } catch (_) {}
+    final nameCtrl = TextEditingController();
+    final tagCtrl = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF141322),
+        title: Text(_isRu ? 'Новый чат / Контакт ✦' : 'New Chat / Contact ✦', style: const TextStyle(color: Colors.white, fontSize: 16)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: nameCtrl, style: const TextStyle(color: Colors.white), decoration: InputDecoration(hintText: _isRu ? 'Имя друга' : 'Friend Name', hintStyle: const TextStyle(color: Colors.white38))),
+            const SizedBox(height: 8),
+            TextField(controller: tagCtrl, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(hintText: '@username', hintStyle: TextStyle(color: Colors.white38))),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(_isRu ? 'Отмена' : 'Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: _topColor),
+            onPressed: () {
+              final n = nameCtrl.text.trim();
+              if (n.isNotEmpty) {
+                setState(() {
+                  _threads.add(DaskayChatThread(
+                    id: 'c_${DateTime.now().millisecondsSinceEpoch}',
+                    title: n,
+                    tag: DaskayServices.cleanTag(tagCtrl.text.isEmpty ? n : tagCtrl.text),
+                    subtitle: _isRu ? 'Личный чат' : 'Direct chat',
+                    avatarPreset: n.length % 8,
+                    avatarTint: n.codeUnitAt(0) % 8,
+                  ));
+                });
+                _saveState();
+              }
+              Navigator.pop(ctx);
+            },
+            child: Text(_isRu ? 'Создать ✦' : 'Create ✦'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _triggerSimpleModeWithShatter() {
@@ -432,7 +453,6 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
     if (_textStyleMode == 2) return TextStyle(color: col, fontSize: size, fontWeight: weight, fontStyle: FontStyle.italic);
     return TextStyle(color: col, fontSize: size, fontWeight: weight);
   }
-
 
   @override
   Widget build(BuildContext context) {
@@ -534,7 +554,6 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
         ),
       );
     }
-
     final visibleThreads = _decoyMode
         ? _threads.where((t) => t.id == 'guide' || t.id == 'saved').toList()
         : ([..._threads]..sort((a, b) => (b.isPinned ? 1 : 0).compareTo(a.isPinned ? 1 : 0)));
@@ -722,7 +741,6 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
       ),
     );
   }
-
   Widget _buildTopMusicAndHeader(Color txt, Color accent, bool isLight) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
@@ -895,8 +913,8 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
           children: [
             Text(_isRu ? 'Диалоги ✦' : 'Chats ✦', style: TextStyle(color: txt, fontSize: 18, fontWeight: FontWeight.bold)),
             TextButton.icon(
-              icon: Icon(Icons.contacts_rounded, color: accent, size: 16),
-              label: Text(_isRu ? 'Контакты' : 'Contacts', style: TextStyle(color: accent, fontSize: 12)),
+              icon: Icon(Icons.person_add_alt_1_rounded, color: accent, size: 16),
+              label: Text(_isRu ? 'Новый чат' : 'New Chat', style: TextStyle(color: accent, fontSize: 12)),
               onPressed: _syncDeviceContacts,
             ),
           ],
