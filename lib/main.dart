@@ -612,7 +612,7 @@ class _DaskayAppState extends State<DaskayApp> with TickerProviderStateMixin {
     }
   }
   Future<void> _pickMusicFiles() async {
-    final res = await FilePicker.pickFiles(type: FileType.audio, allowMultiple: true);
+    final res = await FilePicker.pickFiles(type: FileType.audio );
     if (res.isNotEmpty) {
       final paths = res.where((f) => f.path != null).map((f) => f.path!).toList();
       if (paths.isNotEmpty) {
