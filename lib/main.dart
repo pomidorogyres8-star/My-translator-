@@ -28,7 +28,6 @@ void main() {
   ));
 }
 
-// Векторные живые обои в стиле Telegram (0: нет, 1: дудлы, 2: звёзды, 3: сетка, 4: волны)
 class DaskayWallpaperPainter extends CustomPainter {
   final int pattern;
   final Color color;
@@ -44,7 +43,6 @@ class DaskayWallpaperPainter extends CustomPainter {
       ..strokeWidth = 1.4;
 
     if (pattern == 1) {
-      // Daskay Doodles: звёздочки, ноты, крылышки и кружки
       const step = 76.0;
       for (double x = 24; x < size.width; x += step) {
         for (double y = 24; y < size.height; y += step) {
@@ -75,10 +73,7 @@ class DaskayWallpaperPainter extends CustomPainter {
       final rnd = Random(77);
       final fill = Paint()..color = color.withValues(alpha: 0.14);
       for (int i = 0; i < 65; i++) {
-        final dx = rnd.nextDouble() * size.width;
-        final dy = rnd.nextDouble() * size.height;
-        final r = 1.0 + rnd.nextDouble() * 2.2;
-        canvas.drawCircle(Offset(dx, dy), r, fill);
+        canvas.drawCircle(Offset(rnd.nextDouble() * size.width, rnd.nextDouble() * size.height), 1.0 + rnd.nextDouble() * 2.2, fill);
       }
     } else if (pattern == 3) {
       const step = 42.0;
@@ -100,10 +95,8 @@ class DaskayWallpaperPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant DaskayWallpaperPainter old) =>
-      old.pattern != pattern || old.color != color;
+  bool shouldRepaint(covariant DaskayWallpaperPainter old) => old.pattern != pattern || old.color != color;
 }
-
 class DaskayApp extends StatefulWidget {
   const DaskayApp({super.key});
 
@@ -146,27 +139,26 @@ class _DaskayAppState extends State<DaskayApp> with TickerProviderStateMixin {
   bool textOnlyMode = false;
   int translateMode = 0;
   int translateEngine = 0;
+
   bool _ambientMode = false;
   String _ambientLive = '';
-  bool _flipMode = false; // Режим "Лицом к лицу" (переворот 180)
-  int _ephemeralSec = 0; // 0 = выкл, 30 / 60 сек автоудаление
+  bool _flipMode = false;
+  int _ephemeralSec = 0;
   ChatMessage? _replyTo;
   final Set<String> _expandedHints = {};
 
-  // Конструктор кнопок (перемещение + масштаб)
   bool _dragMode = false;
   Offset _enBtnPos = Offset.zero;
   Offset _ruBtnPos = Offset.zero;
   Offset _inputPos = Offset.zero;
   double _btnScale = 1.0;
 
-  // Мини-плеер Daskay Sound Deck + генератор эмбиента
   final AudioPlayer _audio = AudioPlayer();
   late AnimationController _vinylCtrl;
   bool _playerVisible = false;
   bool _playerMinimized = false;
   bool _isPlaying = false;
-  int _ambientSoundType = -1; // -1 = свои треки, 0 = дождь, 1 = винил, 2 = космос
+  int _ambientSoundType = -1;
   List<String> _playlistPaths = [];
   int _trackIndex = 0;
 
@@ -218,7 +210,6 @@ class _DaskayAppState extends State<DaskayApp> with TickerProviderStateMixin {
   Timer? _housekeepTimer;
   final Set<String> _seenIds = {};
   Map<String, dynamic>? _incomingInvite;
-
   String get _rankTitle {
     final n = _messages.length;
     if (n >= 100) return isRu ? 'Архитектор Daskay' : 'Daskay Architect';
@@ -279,6 +270,7 @@ class _DaskayAppState extends State<DaskayApp> with TickerProviderStateMixin {
       }
     });
   }
+
   Future<void> _prewarmSpeech() async {
     _speechReady = await _speech.initialize(
       onStatus: (s) {
@@ -509,15 +501,6 @@ class _DaskayAppState extends State<DaskayApp> with TickerProviderStateMixin {
     } catch (_) {}
   }
 
-  // Надёжный загрузчик офлайн-базы с пошаговым прогрессом и защитой от зависаний
-  Future<void> _downloadOfflineModels() async {
-    if (_isDownloadingOffline) return;
-    setState(() {
-      _isDownloadingOffline = true;
-      _offlineProgressText = isRu ? 'Шаг 1/2: Качаю английский (~30 МБ)...' : 'Step 1/2: English model (~30 MB)...';
-    });
-    try {
-      await _modelManager
   Future<void> _downloadOfflineModels() async {
     if (_isDownloadingOffline) return;
     setState(() {
@@ -598,6 +581,7 @@ class _DaskayAppState extends State<DaskayApp> with TickerProviderStateMixin {
     final fallback = await DaskayServices.translateGoogle(prepared, sl, tl);
     return fallback ?? (isRu ? 'Нет сети (доступен базовый офлайн)' : 'No internet');
   }
+
   Future<void> _speak(String text, bool speakEn, {bool slow = false}) async {
     if (doNotDisturb && !slow) return;
     final wasMusicPlaying = _isPlaying;
@@ -627,7 +611,6 @@ class _DaskayAppState extends State<DaskayApp> with TickerProviderStateMixin {
       });
     }
   }
-
   Future<void> _pickMusicFiles() async {
     final res = await FilePicker.pickFiles(type: FileType.audio, allowMultiple: true);
     if (res.isNotEmpty) {
@@ -697,6 +680,7 @@ class _DaskayAppState extends State<DaskayApp> with TickerProviderStateMixin {
     if (_playlistPaths.isEmpty) return isRu ? 'Выбери треки с телефона' : 'Pick tracks from phone';
     return File(_playlistPaths[_trackIndex % _playlistPaths.length]).uri.pathSegments.last;
   }
+
   void _startRoomSync(String code, bool isEnglishSide) {
     _syncTimer?.cancel();
     setState(() {
@@ -787,7 +771,6 @@ class _DaskayAppState extends State<DaskayApp> with TickerProviderStateMixin {
       await _speak(translated, !isEn);
     }
   }
-
   Future<void> _runAmbientCycle() async {
     if (!_ambientMode || !_speechReady) return;
     setState(() => _isListening = true);
@@ -852,6 +835,7 @@ class _DaskayAppState extends State<DaskayApp> with TickerProviderStateMixin {
       },
     );
   }
+
   void _showAttachmentMenu() {
     showModalBottomSheet(
       context: context,
@@ -865,10 +849,7 @@ class _DaskayAppState extends State<DaskayApp> with TickerProviderStateMixin {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    isRu ? 'Стикеры Daskay' : 'Daskay Stickers',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                  ),
+                  Text(isRu ? 'Стикеры Daskay' : 'Daskay Stickers', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                   TextButton(
                     onPressed: () {
                       Navigator.pop(ctx);
@@ -900,12 +881,7 @@ class _DaskayAppState extends State<DaskayApp> with TickerProviderStateMixin {
                             return;
                           }
                           Navigator.pop(ctx);
-                          _handleText(
-                            isRu ? st.titleRu : st.titleEn,
-                            _manualIsEn,
-                            type: 'sticker',
-                            extra: st.encodedExtra,
-                          );
+                          _handleText(isRu ? st.titleRu : st.titleEn, _manualIsEn, type: 'sticker', extra: st.encodedExtra);
                         },
                         child: DaskayStickerCard(item: st, unlocked: unlocked, isRu: isRu, size: 74),
                       ),
@@ -920,9 +896,7 @@ class _DaskayAppState extends State<DaskayApp> with TickerProviderStateMixin {
                 onTap: () async {
                   Navigator.pop(ctx);
                   final img = await ImagePicker().pickImage(source: ImageSource.gallery);
-                  if (img != null) {
-                    _handleText(isRu ? 'Фотография' : 'Photo', _manualIsEn, type: 'image', extra: img.path);
-                  }
+                  if (img != null) _handleText(isRu ? 'Фотография' : 'Photo', _manualIsEn, type: 'image', extra: img.path);
                 },
               ),
               ListTile(
@@ -944,9 +918,7 @@ class _DaskayAppState extends State<DaskayApp> with TickerProviderStateMixin {
                   setState(() => _status = isRu ? 'Определяю координаты...' : 'Getting location...');
                   final coords = await DaskayServices.getCoordinates();
                   setState(() => _status = isRu ? 'Онлайн • Готов' : 'Online • Ready');
-                  if (coords != null) {
-                    _handleText(isRu ? 'Моя геолокация' : 'My Location', _manualIsEn, type: 'location', extra: coords);
-                  }
+                  if (coords != null) _handleText(isRu ? 'Моя геолокация' : 'My Location', _manualIsEn, type: 'location', extra: coords);
                 },
               ),
               ListTile(
@@ -963,8 +935,6 @@ class _DaskayAppState extends State<DaskayApp> with TickerProviderStateMixin {
       ),
     );
   }
-
-  // Авторская карточка мини-плеера Daskay Sound Deck
   Widget _buildSoundDeckCard(bool dark) {
     if (!_playerVisible) return const SizedBox.shrink();
     if (_playerMinimized) {
@@ -989,7 +959,7 @@ class _DaskayAppState extends State<DaskayApp> with TickerProviderStateMixin {
                     child: Icon(Icons.album, color: topColor, size: 18),
                   ),
                   const SizedBox(width: 6),
-                  Text('Sound Deck', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                  const Text('Sound Deck', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
                 ],
               ),
             ),
@@ -1732,9 +1702,7 @@ class _DaskayAppState extends State<DaskayApp> with TickerProviderStateMixin {
               const SizedBox(width: 10),
               GestureDetector(
                 onTap: () => setState(() {
-                  if (isFav) {
-                    _expandedHints.remove(m.id);
-                  } else if (_expandedHints.contains(m.id)) {
+                  if (_expandedHints.contains(m.id)) {
                     _expandedHints.remove(m.id);
                   } else {
                     _expandedHints.add(m.id);
@@ -1937,7 +1905,6 @@ class _DaskayAppState extends State<DaskayApp> with TickerProviderStateMixin {
       ),
     );
   }
-
   @override
   Widget build(BuildContext context) {
     if (!_onboardingDone) return _buildOnboardingScreen();
@@ -1979,7 +1946,6 @@ class _DaskayAppState extends State<DaskayApp> with TickerProviderStateMixin {
     final size = MediaQuery.of(context).size;
     final dark = bgColor.computeLuminance() < 0.4;
 
-    final pages = [
     final pages = [
       _buildChatPage(size.width, size.height - 90, dark),
       CallsTab(
