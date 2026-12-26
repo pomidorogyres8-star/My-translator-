@@ -1,241 +1,302 @@
 import 'dart:io';
 import 'dart:math';
-import 'dart:ui';
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
-import 'package:share_plus/share_plus.dart';
+import 'package:flutter/services.dart';
+import 'package:video_player/video_player.dart';
+import 'models.dart';
 
-// Универсальная стеклянная капсула Liquid Glass, адаптивная под любой цвет акцента
-class DaskayGlassBox extends StatelessWidget {
-  final Widget child;
+const List<DaskayThemePreset> daskayBuiltInThemes = [
+  DaskayThemePreset(name: 'Midnight Silk', bg: Color(0xFF0A0912), enBubble: Color(0xFF161426), ruBubble: Color(0xFF231D3D), accent: Color(0xFF9B6BFF), text: Colors.white),
+  DaskayThemePreset(name: 'Graphite Pulse', bg: Color(0xFF0E1314), enBubble: Color(0xFF172224), ruBubble: Color(0xFF1C2E2B), accent: Color(0xFF34D399), text: Colors.white),
+  DaskayThemePreset(name: 'Pure Pearl (Светлая)', isLight: true, bg: Color(0xFFF3F5FA), enBubble: Color(0xFFFFFFFF), ruBubble: Color(0xFFE6ECFF), accent: Color(0xFF5B6CFF), text: Color(0xFF11131C)),
+  DaskayThemePreset(name: 'Cyberpunk Magenta', bg: Color(0xFF120814), enBubble: Color(0xFF221126), ruBubble: Color(0xFF331438), accent: Color(0xFFF43F5E), text: Colors.white),
+  DaskayThemePreset(name: 'Deep Ocean', bg: Color(0xFF07111A), enBubble: Color(0xFF102233), ruBubble: Color(0xFF153147), accent: Color(0xFF38BDF8), text: Colors.white),
+  DaskayThemePreset(name: 'Emerald Night', bg: Color(0xFF07140F), enBubble: Color(0xFF10261D), ruBubble: Color(0xFF15382A), accent: Color(0xFF10B981), text: Colors.white),
+  DaskayThemePreset(name: 'Crimson Velvet', bg: Color(0xFF14080B), enBubble: Color(0xFF261015), ruBubble: Color(0xFF3B151E), accent: Color(0xFFFB7185), text: Colors.white),
+  DaskayThemePreset(name: 'Solar Amber', bg: Color(0xFF141008), enBubble: Color(0xFF261E10), ruBubble: Color(0xFF382B14), accent: Color(0xFFFBBF24), text: Colors.white),
+];
+
+const List<String> daskaySurfaceMaterialNames = [
+  'Жидкое стекло', 'Матовый сатин', 'Кибер-неон', 'Глянцевый акрил', 'Мягкий неоморфизм', 'Чистый минимализм',
+];
+
+const List<String> daskayWallpaperNames = [
+  'Шёлковый дым', 'Северное сияние', 'Кибер-сетка', 'Звёздная пыль',
+  'Мятный пульс', 'Лунные волны', 'Космо-орбита', 'Чистое полотно',
+];
+
+const List<String> daskayAvatarPatternNames = [
+  'Лунный серп', 'Октаэдр', 'Звуковой пульс', 'Звёздная орбита',
+  'Шёлковая волна', 'Кристалл', 'Крылья Серафима', 'Северный свет',
+];
+
+const List<String> daskayFrameNames = [
+  'Без обводки', 'Тонкий неон', 'Двойная орбита', 'Световой нимб', 'Кристальный контур', 'Celestial Aura ✦',
+];
+
+const List<Color> daskayAvatarTints = [
+  Color(0xFF9B6BFF), Color(0xFF34D399), Color(0xFF38BDF8), Color(0xFFF472B6),
+  Color(0xFFFBBF24), Color(0xFF818CF8), Color(0xFFFB7185), Color(0xFFE2E8F0),
+];
+
+const List<String> daskayCircleShapeNames = ['Круг', 'Мягкий квадрат', 'Ромб', 'Сердце', 'Звезда'];
+const List<String> daskayCircleFilterNames = ['Оригинал', 'Неон', 'Холод', 'Тёплый', 'Монохром'];
+
+const List<DaskayBadge> daskayAllBadges = [
+  DaskayBadge(id: 'first_word', titleRu: 'Первая искра', titleEn: 'First Spark', hintRu: 'Сделай первые пять шагов в диалоге между языками…', hintEn: 'Take your first five steps across two languages…', tier: 'Common', color: Color(0xFF94A3B8), glyphType: 0),
+  DaskayBadge(id: 'live_voice_10', titleRu: 'Живой голос', titleEn: 'Living Voice', hintRu: 'Пусть твой голос впервые прозвучит в эфире Daskay…', hintEn: 'Let your voice echo through Daskay for the first time…', tier: 'Rare', color: Color(0xFF38BDF8), glyphType: 1),
+  DaskayBadge(id: 'night_listener', titleRu: 'Полуночный ритм', titleEn: 'Midnight Rhythm', hintRu: 'Открой капсулу звука, когда мир затихает…', hintEn: 'Awaken the sound capsule when the world goes quiet…', tier: 'Rare', color: Color(0xFF818CF8), glyphType: 2),
+  DaskayBadge(id: 'secret_vibe', titleRu: 'Тайный код ночи', titleEn: 'Secret Night Code', hintRu: 'Тот, кто найдёт скрытую мелодию в глубине плеера…', hintEn: 'The one who uncovers a hidden melody inside the player…', tier: 'Epic', color: Color(0xFFC084FC), glyphType: 3),
+  DaskayBadge(id: 'word_master_70', titleRu: 'Хранитель смыслов', titleEn: 'Keeper of Words', hintRu: 'Семьдесят мостов, построенных между двумя мирами слов…', hintEn: 'Seventy bridges built between two worlds of words…', tier: 'Epic', color: Color(0xFF34D399), glyphType: 4),
+  DaskayBadge(id: 'celestial_architect', titleRu: 'ELITE • Небесный силуэт', titleEn: 'ELITE • Celestial', hintRu: 'Триста сказанных слов откроют сияние чистого жемчуга…', hintEn: 'Three hundred spoken words unlock pure pearl radiance…', tier: 'Elite', color: Color(0xFFF8FAFC), glyphType: 5),
+  DaskayBadge(id: 'origin_creator', titleRu: 'ORIGIN ❖ Создатель', titleEn: 'ORIGIN ❖ Architect', hintRu: 'Артефакт истока. Принадлежит лишь создателю вселенной Daskay…', hintEn: 'Artifact of origin. Belongs solely to the creator of Daskay…', tier: 'Origin', color: Color(0xFFA78BFA), glyphType: 6),
+];
+
+class DaskayLiquidSwitch extends StatelessWidget {
+  final bool value;
   final Color accent;
-  final double radius;
-  final EdgeInsetsGeometry? padding;
-  final EdgeInsetsGeometry? margin;
-  final bool glow;
-  final Color? fillOverride;
+  final ValueChanged<bool> onChanged;
 
-  const DaskayGlassBox({
-    super.key,
-    required this.child,
-    required this.accent,
-    this.radius = 22,
-    this.padding,
-    this.margin,
-    this.glow = false,
-    this.fillOverride,
-  });
+  const DaskayLiquidSwitch({super.key, required this.value, required this.accent, required this.onChanged});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: margin,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(radius),
-        boxShadow: glow
-            ? [
-                BoxShadow(
-                  color: accent.withValues(alpha: 0.35),
-                  blurRadius: 18,
-                  spreadRadius: 1,
-                ),
-              ]
-            : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.25),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(radius),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onChanged(!value);
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOutBack,
+        width: 54,
+        height: 30,
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          gradient: value
+              ? LinearGradient(colors: [accent.withValues(alpha: 0.75), accent])
+              : LinearGradient(colors: [Colors.white.withValues(alpha: 0.08), Colors.white.withValues(alpha: 0.14)]),
+          border: Border.all(color: value ? Colors.white.withValues(alpha: 0.65) : Colors.white24, width: 1.1),
+          boxShadow: value ? [BoxShadow(color: accent.withValues(alpha: 0.45), blurRadius: 12)] : [],
+        ),
+        child: AnimatedAlign(
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOutBack,
+          alignment: value ? Alignment.centerRight : Alignment.centerLeft,
           child: Container(
-            padding: padding,
+            width: 22,
+            height: 22,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(radius),
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  (fillOverride ?? accent).withValues(alpha: glow ? 0.26 : 0.14),
-                  const Color(0xFF14131F).withValues(alpha: 0.68),
-                ],
-              ),
-              border: Border.all(
-                color: glow ? accent.withValues(alpha: 0.85) : Colors.white.withValues(alpha: 0.14),
-                width: glow ? 1.5 : 1.0,
-              ),
+              shape: BoxShape.circle,
+              color: Colors.white,
+              boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.25), blurRadius: 4, offset: const Offset(0, 2))],
             ),
-            child: child,
+            child: Center(
+              child: Text(value ? '✦' : '○', style: TextStyle(color: value ? accent : Colors.black45, fontSize: 10, fontWeight: FontWeight.bold)),
+            ),
           ),
         ),
       ),
     );
   }
 }
-
-// 5 встроенных живых фонов (0: Silk Smoke, 1: Aurora, 2: Cyber Grid, 3: Starlight, 4: Clean Glass)
-class DaskayLivingBackgroundPainter extends CustomPainter {
-  final int styleIndex;
+class DaskayGlassBox extends StatelessWidget {
+  final Widget child;
   final Color accent;
-  final double phase;
+  final bool glow;
+  final bool isLight;
+  final int surfaceMaterial; // 0=LiquidGlass, 1=Matte, 2=CyberNeon, 3=Glossy, 4=Neomorph, 5=Minimal
+  final double radius;
+  final double borderWidth;
+  final double glassOpacity;
+  final EdgeInsetsGeometry? padding;
+  final EdgeInsetsGeometry? margin;
 
-  DaskayLivingBackgroundPainter({
-    required this.styleIndex,
-    required this.accent,
-    this.phase = 0.0,
+  const DaskayGlassBox({
+    super.key,
+    required this.child,
+    this.accent = const Color(0xFF9B6BFF),
+    this.glow = false,
+    this.isLight = false,
+    this.surfaceMaterial = 0,
+    this.radius = 22.0,
+    this.borderWidth = 1.1,
+    this.glassOpacity = 0.08,
+    this.padding,
+    this.margin,
   });
 
   @override
-  void paint(Canvas canvas, Size size) {
-    if (styleIndex == 4) return;
+  Widget build(BuildContext context) {
+    final baseBg = isLight ? Colors.white : const Color(0xFF141322);
+    final op = glassOpacity.clamp(0.03, 0.45);
+    Gradient? grad;
+    Color borderCol = accent.withValues(alpha: glow ? 0.55 : 0.24);
+    double bw = borderWidth;
+    List<BoxShadow> shadows = [];
 
-    if (styleIndex == 0) {
-      // Silk Smoke — дымчатые шёлковые волны и искры как на концептах
-      for (int layer = 0; layer < 3; layer++) {
-        final path = Path();
-        final yBase = size.height * (0.22 + layer * 0.28);
-        path.moveTo(0, yBase);
-        for (double x = 0; x <= size.width; x += 24) {
-          final wave = sin((x * 0.008) + phase * 2 * pi + layer * 1.4) * (46 + layer * 14);
-          path.lineTo(x, yBase + wave);
-        }
-        path.lineTo(size.width, size.height);
-        path.lineTo(0, size.height);
-        path.close();
+    if (surfaceMaterial == 1) {
+      grad = LinearGradient(colors: [baseBg.withValues(alpha: isLight ? 0.92 : 0.85), baseBg.withValues(alpha: isLight ? 0.88 : 0.78)]);
+      borderCol = (isLight ? Colors.black12 : Colors.white12);
+    } else if (surfaceMaterial == 2) {
+      grad = LinearGradient(colors: [const Color(0xFF0A0A12).withValues(alpha: 0.92), accent.withValues(alpha: 0.14)]);
+      borderCol = accent.withValues(alpha: 0.85);
+      bw = borderWidth + 0.5;
+      shadows = [BoxShadow(color: accent.withValues(alpha: 0.28), blurRadius: 16)];
+    } else if (surfaceMaterial == 3) {
+      grad = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.white.withValues(alpha: isLight ? 0.95 : 0.18), accent.withValues(alpha: 0.08)]);
+    } else if (surfaceMaterial == 4) {
+      grad = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [baseBg.withValues(alpha: 0.95), Color.lerp(baseBg, accent, 0.12)!]);
+      shadows = [BoxShadow(color: Colors.black.withValues(alpha: 0.35), offset: const Offset(4, 4), blurRadius: 10)];
+    } else if (surfaceMaterial == 5) {
+      grad = LinearGradient(colors: [baseBg.withValues(alpha: 0.35), baseBg.withValues(alpha: 0.35)]);
+      borderCol = (isLight ? Colors.black12 : Colors.white12);
+    } else {
+      grad = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: isLight
+            ? [Colors.white.withValues(alpha: 0.86), accent.withValues(alpha: 0.08)]
+            : [Colors.white.withValues(alpha: op + 0.03), accent.withValues(alpha: op)],
+      );
+      if (glow) shadows = [BoxShadow(color: accent.withValues(alpha: 0.22), blurRadius: 14)];
+    }
 
-        final paint = Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              accent.withValues(alpha: 0.16 - layer * 0.03),
-              Colors.transparent,
-            ],
-          ).createShader(Rect.fromLTWH(0, yBase - 60, size.width, size.height * 0.5));
-        canvas.drawPath(path, paint);
+    return Container(
+      margin: margin,
+      padding: padding ?? const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        gradient: grad,
+        border: Border.all(color: borderCol, width: bw),
+        boxShadow: shadows,
+      ),
+      child: child,
+    );
+  }
+}
 
-        final stroke = Paint()
-          ..color = accent.withValues(alpha: 0.22 - layer * 0.05)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.6;
-        final linePath = Path()..moveTo(0, yBase);
-        for (double x = 0; x <= size.width; x += 24) {
-          final wave = sin((x * 0.008) + phase * 2 * pi + layer * 1.4) * (46 + layer * 14);
-          linePath.lineTo(x, yBase + wave);
-        }
-        canvas.drawPath(linePath, stroke);
-      }
+class DaskaySeamlessProfileBanner extends StatefulWidget {
+  final String? mediaPath;
+  final Color bgColor;
+  final Color accent;
+  const DaskaySeamlessProfileBanner({super.key, this.mediaPath, required this.bgColor, required this.accent});
+  @override
+  State<DaskaySeamlessProfileBanner> createState() => _DaskaySeamlessProfileBannerState();
+}
 
-      final rnd = Random(99);
-      final starPaint = Paint()..color = Colors.white.withValues(alpha: 0.35);
-      for (int i = 0; i < 28; i++) {
-        final sx = rnd.nextDouble() * size.width;
-        final sy = rnd.nextDouble() * size.height;
-        final r = 1.0 + (i % 3) * 0.8;
-        canvas.drawCircle(Offset(sx, sy), r, starPaint);
-      }
-    } else if (styleIndex == 1) {
-      // Aurora — северное сияние
-      final rect = Rect.fromLTWH(0, 0, size.width, size.height * 0.65);
-      final paint = Paint()
-        ..shader = RadialGradient(
-          center: Alignment(sin(phase * 2 * pi) * 0.4, -0.5),
-          radius: 1.1,
-          colors: [
-            accent.withValues(alpha: 0.28),
-            accent.withValues(alpha: 0.06),
-            Colors.transparent,
-          ],
-        ).createShader(rect);
-      canvas.drawRect(rect, paint);
-    } else if (styleIndex == 2) {
-      // Cyber Grid — неоновая сетка
-      final p = Paint()
-        ..color = accent.withValues(alpha: 0.11)
-        ..strokeWidth = 1.0;
-      const step = 44.0;
-      for (double x = 0; x < size.width; x += step) {
-        canvas.drawLine(Offset(x, 0), Offset(x, size.height), p);
-      }
-      for (double y = 0; y < size.height; y += step) {
-        canvas.drawLine(Offset(0, y), Offset(size.width, y), p);
-      }
-    } else if (styleIndex == 3) {
-      // Starlight — мерцающие звёзды
-      final rnd = Random(77);
-      for (int i = 0; i < 70; i++) {
-        final twinkle = 0.15 + 0.35 * sin(phase * 2 * pi + i);
-        final fill = Paint()..color = (i % 4 == 0 ? accent : Colors.white).withValues(alpha: twinkle.clamp(0.05, 0.6));
-        canvas.drawCircle(
-          Offset(rnd.nextDouble() * size.width, rnd.nextDouble() * size.height),
-          1.0 + rnd.nextDouble() * 2.0,
-          fill,
-        );
-      }
+class _DaskaySeamlessProfileBannerState extends State<DaskaySeamlessProfileBanner> {
+  VideoPlayerController? _vc;
+  bool get _isVideo {
+    final p = (widget.mediaPath ?? '').toLowerCase();
+    return p.endsWith('.mp4') || p.endsWith('.mov') || p.endsWith('.webm') || p.endsWith('.mkv');
+  }
+  @override
+  void initState() {
+    super.initState();
+    _initMedia();
+  }
+  @override
+  void didUpdateWidget(covariant DaskaySeamlessProfileBanner old) {
+    super.didUpdateWidget(old);
+    if (old.mediaPath != widget.mediaPath) _initMedia();
+  }
+  Future<void> _initMedia() async {
+    await _vc?.dispose();
+    _vc = null;
+    if (widget.mediaPath != null && _isVideo && File(widget.mediaPath!).existsSync()) {
+      final c = VideoPlayerController.file(File(widget.mediaPath!));
+      await c.initialize();
+      await c.setLooping(true);
+      await c.setVolume(0);
+      await c.play();
+      if (mounted) setState(() => _vc = c);
+    } else if (mounted) {
+      setState(() {});
     }
   }
-
   @override
-  bool shouldRepaint(covariant DaskayLivingBackgroundPainter old) =>
-      old.styleIndex != styleIndex || old.accent != accent || old.phase != phase;
-}
-
-const List<String> daskayAvatarTintNames = [
-  'Оригинал',
-  'Неон-Акцент',
-  'Ледяной Циан',
-  'Серафим',
-  'Золотой Нимб',
-  'Изумруд',
-  'Розовый Дым',
-  'Полночь',
-];
-
-ColorFilter? getDaskayAvatarFilter(int tintIndex, [Color accent = const Color(0xFF9B6BFF)]) {
-  switch (tintIndex) {
-    case 1:
-      return ColorFilter.mode(accent.withValues(alpha: 0.34), BlendMode.color);
-    case 2:
-      return ColorFilter.mode(Colors.cyanAccent.withValues(alpha: 0.32), BlendMode.color);
-    case 3:
-      return const ColorFilter.matrix([
-        1.15, 0.05, 0.05, 0, 15,
-        0.05, 1.15, 0.05, 0, 15,
-        0.05, 0.05, 1.2, 0, 22,
-        0, 0, 0, 1, 0,
-      ]);
-    case 4:
-      return ColorFilter.mode(Colors.amberAccent.withValues(alpha: 0.30), BlendMode.color);
-    case 5:
-      return ColorFilter.mode(Colors.tealAccent.withValues(alpha: 0.32), BlendMode.color);
-    case 6:
-      return ColorFilter.mode(Colors.pinkAccent.withValues(alpha: 0.30), BlendMode.color);
-    case 7:
-      return const ColorFilter.matrix([
-        0.4, 0.3, 0.3, 0, -10,
-        0.2, 0.4, 0.4, 0, -5,
-        0.2, 0.2, 0.7, 0, 15,
-        0, 0, 0, 1, 0,
-      ]);
-    default:
-      return null;
+  void dispose() {
+    _vc?.dispose();
+    super.dispose();
+  }
+  @override
+  Widget build(BuildContext context) {
+    Widget content;
+    if (_vc != null && _vc!.value.isInitialized) {
+      content = FittedBox(fit: BoxFit.cover, child: SizedBox(width: _vc!.value.size.width, height: _vc!.value.size.height, child: VideoPlayer(_vc!)));
+    } else if (widget.mediaPath != null && File(widget.mediaPath!).existsSync()) {
+      content = Image.file(File(widget.mediaPath!), fit: BoxFit.cover);
+    } else {
+      content = Container(
+        decoration: BoxDecoration(
+          gradient: RadialGradient(center: const Alignment(0, -0.3), radius: 1.1, colors: [widget.accent.withValues(alpha: 0.42), widget.bgColor]),
+        ),
+      );
+    }
+    return ShaderMask(
+      shaderCallback: (rect) => const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        stops: [0.0, 0.55, 1.0],
+        colors: [Colors.white, Colors.white, Colors.transparent],
+      ).createShader(rect),
+      blendMode: BlendMode.dstIn,
+      child: SizedBox(height: 185, width: double.infinity, child: content),
+    );
   }
 }
-const List<String> daskayFrameNames = [
-  'Классика',
-  'Двойной неон',
-  'Пульсар',
-  'Кристалл',
-  'Крылья Серафима',
-  'Celestial Aura (ELITE)',
-];
 
-// Аватарка Daskay с поддержкой GIF/фото, векторным резервом и 6 кастомными рамками
-class DaskayMascotAvatar extends StatefulWidget {
+class _PatternAvatarPainter extends CustomPainter {
+  final int patternIndex;
+  final Color tint;
+  _PatternAvatarPainter(this.patternIndex, this.tint);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height / 2);
+    final r = size.width * 0.48;
+    canvas.drawCircle(c, r, Paint()..shader = RadialGradient(colors: [tint.withValues(alpha: 0.35), const Color(0xFF0E0D1A)]).createShader(Rect.fromCircle(center: c, radius: r)));
+    final p = Paint()..color = Colors.white.withValues(alpha: 0.9)..style = PaintingStyle.stroke..strokeWidth = 1.6;
+    final fill = Paint()..color = tint.withValues(alpha: 0.75);
+    switch (patternIndex % 8) {
+      case 0:
+        canvas.drawArc(Rect.fromCircle(center: c, radius: r * 0.45), 0.6, 4.4, false, p..strokeWidth = 2.4);
+        canvas.drawCircle(Offset(c.dx + r * 0.22, c.dy - r * 0.15), 2.5, Paint()..color = Colors.white);
+        break;
+      case 1:
+        for (int i = 0; i < 4; i++) {
+          final a = i * pi / 2;
+          canvas.drawLine(Offset(c.dx + cos(a) * r * 0.5, c.dy + sin(a) * r * 0.5), Offset(c.dx + cos(a + pi / 2) * r * 0.5, c.dy + sin(a + pi / 2) * r * 0.5), p);
+        }
+        break;
+      case 2:
+        for (int i = -2; i <= 2; i++) {
+          final h = (3 - i.abs()) * r * 0.18;
+          canvas.drawLine(Offset(c.dx + i * r * 0.18, c.dy - h), Offset(c.dx + i * r * 0.18, c.dy + h), p..strokeWidth = 2.2);
+        }
+        break;
+      case 3:
+        canvas.drawCircle(c, r * 0.22, fill);
+        canvas.drawOval(Rect.fromCenter(center: c, width: r * 1.15, height: r * 0.42), p);
+        break;
+      case 4:
+        final path = Path();
+        for (double x = -r * 0.55; x <= r * 0.55; x += 3) {
+          final y = sin(x * 0.22) * r * 0.18;
+          if (x == -r * 0.55) { path.moveTo(c.dx + x, c.dy + y); } else { path.lineTo(c.dx + x, c.dy + y); }
+        }
+        canvas.drawPath(path, p);
+        break;
+      default:
+        canvas.drawCircle(c, r * 0.36, p);
+        canvas.drawCircle(c, r * 0.15, fill);
+    }
+  }
+  @override
+  bool shouldRepaint(covariant _PatternAvatarPainter old) => old.patternIndex != patternIndex || old.tint != tint;
+}
+class DaskayMascotAvatar extends StatelessWidget {
   final String? filePath;
   final int presetIndex;
   final int tintIndex;
@@ -250,882 +311,274 @@ class DaskayMascotAvatar extends StatefulWidget {
     this.presetIndex = 0,
     this.tintIndex = 0,
     this.frameStyle = 0,
-    this.radius = 22,
+    this.radius = 24,
     this.accent = const Color(0xFF9B6BFF),
     this.ghostMode = false,
   });
 
   @override
-  State<DaskayMascotAvatar> createState() => _DaskayMascotAvatarState();
-}
-
-class _DaskayMascotAvatarState extends State<DaskayMascotAvatar> with SingleTickerProviderStateMixin {
-  late AnimationController _ctrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = AnimationController(vsync: this, duration: const Duration(seconds: 5))..repeat();
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  Widget _vectorFallback(double size, Color ringCol) {
-    final idx = widget.presetIndex % 6;
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: RadialGradient(
-          colors: [
-            ringCol.withValues(alpha: 0.55),
-            const Color(0xFF11101D),
-          ],
-        ),
-      ),
-      child: Center(
-        child: CustomPaint(
-          size: Size(size * 0.62, size * 0.62),
-          painter: _AvatarGlyphPainter(index: idx, color: widget.ghostMode ? Colors.white70 : Colors.white),
-        ),
-      ),
-    );
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final size = widget.radius * 2;
-    final isEliteFrame = widget.frameStyle == 5;
-    final ringCol = widget.ghostMode
-        ? const Color(0xFF94A3B8)
-        : (isEliteFrame ? Colors.white : widget.accent);
-
-    const presets = [
-      'assets/stickers/pack_hoodie.png',
-      'assets/stickers/pack_miku.png',
-      'assets/stickers/pack_rock.png',
-      'assets/stickers/pack_angel.png',
-      'assets/stickers/avatar_moon.png',
-      'assets/stickers/avatar_dark.png',
-    ];
-
-    Widget inner;
-    if (widget.ghostMode) {
-      inner = _vectorFallback(size, ringCol);
-    } else if (widget.filePath != null && File(widget.filePath!).existsSync()) {
-      inner = Image.file(
-        File(widget.filePath!),
-        width: size,
-        height: size,
-        fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => _vectorFallback(size, ringCol),
-      );
-    } else {
-      inner = Image.asset(
-        presets[widget.presetIndex % presets.length],
-        width: size,
-        height: size,
-        fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => _vectorFallback(size, ringCol),
-      );
+    final tint = daskayAvatarTints[tintIndex % daskayAvatarTints.length];
+    final hasFile = !ghostMode && filePath != null && File(filePath!).existsSync();
+    BoxDecoration frameDec;
+    switch (frameStyle % 6) {
+      case 1:
+        frameDec = BoxDecoration(shape: BoxShape.circle, border: Border.all(color: accent, width: 2.2));
+        break;
+      case 2:
+        frameDec = BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white70, width: 1.5), boxShadow: [BoxShadow(color: accent.withValues(alpha: 0.6), blurRadius: 10, spreadRadius: 1)]);
+        break;
+      case 3:
+        frameDec = BoxDecoration(shape: BoxShape.circle, gradient: SweepGradient(colors: [accent, Colors.white, accent]));
+        break;
+      case 4:
+        frameDec = BoxDecoration(borderRadius: BorderRadius.circular(radius * 0.65), border: Border.all(color: accent, width: 2.4), boxShadow: [BoxShadow(color: accent.withValues(alpha: 0.45), blurRadius: 12)]);
+        break;
+      case 5:
+        frameDec = BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(colors: [Colors.white, accent, Colors.white]), boxShadow: [BoxShadow(color: Colors.white.withValues(alpha: 0.65), blurRadius: 16)]);
+        break;
+      default:
+        frameDec = const BoxDecoration(shape: BoxShape.circle);
     }
 
-    final filter = widget.ghostMode ? null : getDaskayAvatarFilter(widget.tintIndex, widget.accent);
-    if (filter != null) {
-      inner = ColorFiltered(colorFilter: filter, child: inner);
-    }
-
-    return AnimatedBuilder(
-      animation: _ctrl,
-      builder: (_, __) {
-        final pulse = 0.5 + 0.5 * sin(_ctrl.value * 2 * pi);
-        return SizedBox(
-          width: size + (widget.frameStyle >= 4 ? 18 : 8),
-          height: size + 8,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              if (widget.frameStyle == 4 || widget.frameStyle == 5)
-                CustomPaint(
-                  size: Size(size + 18, size + 8),
-                  painter: _SeraphWingsPainter(
-                    color: isEliteFrame ? Colors.white : ringCol,
-                    pulse: pulse,
-                  ),
-                ),
-              Container(
-                width: size + 5,
-                height: size + 5,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: ringCol.withValues(alpha: isEliteFrame ? 0.95 : (0.65 + pulse * 0.3)),
-                    width: isEliteFrame ? 2.4 : 1.8,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: ringCol.withValues(alpha: isEliteFrame ? (0.55 + pulse * 0.35) : 0.35),
-                      blurRadius: isEliteFrame ? (14 + pulse * 8) : 10,
-                      spreadRadius: isEliteFrame ? 2 : 0,
-                    ),
-                  ],
-                ),
-                child: ClipOval(child: inner),
-              ),
-              if (widget.frameStyle == 1 || widget.frameStyle == 5)
-                Transform.rotate(
-                  angle: _ctrl.value * 2 * pi,
-                  child: Container(
-                    width: size + 7,
-                    height: size + 7,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: (isEliteFrame ? Colors.white : ringCol).withValues(alpha: 0.45),
-                        width: 1.2,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        );
-      },
+    return Container(
+      padding: EdgeInsets.all(frameStyle == 0 ? 0 : 3.0),
+      decoration: frameDec,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(frameStyle == 4 ? radius * 0.55 : radius),
+        child: SizedBox(
+          width: radius * 2,
+          height: radius * 2,
+          child: ghostMode
+              ? Container(color: const Color(0xFF1A1B26), child: Icon(Icons.visibility_off_rounded, color: Colors.white70, size: radius))
+              : (hasFile
+                  ? Image.file(File(filePath!), fit: BoxFit.cover)
+                  : CustomPaint(painter: _PatternAvatarPainter(presetIndex, tint))),
+        ),
+      ),
     );
   }
 }
 
-class _AvatarGlyphPainter extends CustomPainter {
-  final int index;
-  final Color color;
-
-  _AvatarGlyphPainter({required this.index, required this.color});
+class DaskayLivingBackgroundPainter extends CustomPainter {
+  final int styleIndex;
+  final Color accent;
+  final bool isLight;
+  final double phase;
+  DaskayLivingBackgroundPainter({required this.styleIndex, required this.accent, this.isLight = false, required this.phase});
 
   @override
   void paint(Canvas canvas, Size size) {
-    final p = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0
-      ..strokeCap = StrokeCap.round;
-
-    final cx = size.width / 2;
-    final cy = size.height / 2;
-    if (index == 0 || index == 4) {
-      // Полумесяц и звезда
-      final path = Path()
-        ..addArc(Rect.fromCircle(center: Offset(cx, cy), radius: size.width * 0.34), 0.6, 4.5);
-      canvas.drawPath(path, p);
-      canvas.drawCircle(Offset(cx + size.width * 0.16, cy - size.height * 0.14), 2.2, Paint()..color = color);
-    } else if (index == 1 || index == 2) {
-      // Звуковая волна Пульс
-      final bars = [0.35, 0.75, 1.0, 0.65, 0.4];
-      for (int i = 0; i < bars.length; i++) {
-        final x = cx + (i - 2) * (size.width * 0.16);
-        final h = size.height * 0.48 * bars[i];
-        canvas.drawLine(Offset(x, cy - h / 2), Offset(x, cy + h / 2), p);
+    final p = Paint()..color = accent.withValues(alpha: isLight ? 0.12 : 0.18)..style = PaintingStyle.stroke..strokeWidth = 1.4;
+    final glow = Paint()..shader = RadialGradient(colors: [accent.withValues(alpha: isLight ? 0.16 : 0.22), Colors.transparent]).createShader(Rect.fromCircle(center: Offset(size.width * (0.3 + 0.4 * sin(phase * 2 * pi)), size.height * 0.28), radius: size.width * 0.65));
+    if (styleIndex == 7) return;
+    canvas.drawRect(Offset.zero & size, glow);
+    if (styleIndex == 2) {
+      for (double x = 0; x < size.width; x += 48) canvas.drawLine(Offset(x, 0), Offset(x, size.height), p..color = accent.withValues(alpha: 0.06));
+      for (double y = (phase * 48); y < size.height; y += 48) canvas.drawLine(Offset(0, y), Offset(size.width, y), p);
+    } else if (styleIndex == 3 || styleIndex == 6) {
+      final rnd = Random(17);
+      for (int i = 0; i < 26; i++) {
+        final dx = rnd.nextDouble() * size.width;
+        final dy = (rnd.nextDouble() * size.height + phase * 90) % size.height;
+        canvas.drawCircle(Offset(dx, dy), 1.6, Paint()..color = accent.withValues(alpha: 0.35));
       }
     } else {
-      // Четырёхлучевая искра Daskay ✦
-      final r1 = size.width * 0.4;
-      final r2 = size.width * 0.12;
-      final path = Path()
-        ..moveTo(cx, cy - r1)
-        ..lineTo(cx + r2, cy - r2)
-        ..lineTo(cx + r1, cy)
-        ..lineTo(cx + r2, cy + r2)
-        ..lineTo(cx, cy + r1)
-        ..lineTo(cx - r2, cy + r2)
-        ..lineTo(cx - r1, cy)
-        ..lineTo(cx - r2, cy - r2)
-        ..close();
+      final path = Path();
+      for (double x = 0; x <= size.width; x += 12) {
+        final y = size.height * 0.55 + sin((x / size.width * 2 * pi) + phase * 2 * pi) * 34;
+        if (x == 0) path.moveTo(x, y); else path.lineTo(x, y);
+      }
       canvas.drawPath(path, p);
     }
   }
-
   @override
-  bool shouldRepaint(covariant _AvatarGlyphPainter old) => old.index != index || old.color != color;
+  bool shouldRepaint(covariant DaskayLivingBackgroundPainter old) => old.phase != phase || old.styleIndex != styleIndex || old.accent != accent || old.isLight != isLight;
 }
 
-class _SeraphWingsPainter extends CustomPainter {
-  final Color color;
-  final double pulse;
-
-  _SeraphWingsPainter({required this.color, required this.pulse});
-
+class LiquidGlassShatterPainter extends CustomPainter {
+  final double progress;
+  final Color accent;
+  LiquidGlassShatterPainter({required this.progress, required this.accent});
   @override
   void paint(Canvas canvas, Size size) {
-    final p = Paint()
-      ..color = color.withValues(alpha: 0.75 + pulse * 0.25)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6
-      ..strokeCap = StrokeCap.round;
-
-    final cy = size.height * 0.5;
-    for (final dir in [-1.0, 1.0]) {
-      final startX = size.width * 0.5 + dir * (size.width * 0.34);
-      final wing = Path()
-        ..moveTo(startX, cy)
-        ..quadraticBezierTo(startX + dir * 10, cy - 12 - pulse * 2, startX + dir * 14, cy - 4)
-        ..quadraticBezierTo(startX + dir * 8, cy + 4, startX, cy + 5);
-      canvas.drawPath(wing, p);
+    if (progress <= 0 || progress >= 1) return;
+    final alpha = (1.0 - progress).clamp(0.0, 1.0);
+    final cx = size.width / 2;
+    final cy = size.height / 2;
+    final rnd = Random(99);
+    for (int i = 0; i < 16; i++) {
+      final angle = (i / 16.0) * 2 * pi;
+      final dist = progress * size.width * (0.45 + rnd.nextDouble() * 0.35);
+      final px = cx + cos(angle) * dist;
+      final py = cy + sin(angle) * dist;
+      final sz = (28 + rnd.nextDouble() * 24) * (1.0 - progress * 0.4);
+      final shard = Path()
+        ..moveTo(px, py - sz)
+        ..lineTo(px + sz * 0.8, py + sz * 0.4)
+        ..lineTo(px - sz * 0.7, py + sz * 0.6)
+        ..close();
+      canvas.drawPath(shard, Paint()..color = accent.withValues(alpha: 0.28 * alpha));
+      canvas.drawPath(shard, Paint()..color = Colors.white.withValues(alpha: 0.55 * alpha)..style = PaintingStyle.stroke..strokeWidth = 1.2);
     }
   }
-
   @override
-  bool shouldRepaint(covariant _SeraphWingsPainter old) => old.color != color || old.pulse != pulse;
+  bool shouldRepaint(covariant LiquidGlassShatterPainter old) => old.progress != progress;
 }
 
-// Переделанный ИИ-ассистент Alter Daskay (кибер-инверсия ангелочка + вращающийся нимб + парение)
-class AlterDaskayAvatar extends StatefulWidget {
-  final double size;
-  final Color accent;
-
-  const AlterDaskayAvatar({super.key, this.size = 44, this.accent = const Color(0xFF9B6BFF)});
-
+class _WaveFillPainter extends CustomPainter {
+  final double pct;
+  final Color color;
+  final double phase;
+  _WaveFillPainter(this.pct, this.color, this.phase);
   @override
-  State<AlterDaskayAvatar> createState() => _AlterDaskayAvatarState();
-}
-
-class _AlterDaskayAvatarState extends State<AlterDaskayAvatar> with SingleTickerProviderStateMixin {
-  late AnimationController _ctrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = AnimationController(vsync: this, duration: const Duration(seconds: 4))..repeat();
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _ctrl,
-      builder: (_, __) {
-        final floatY = sin(_ctrl.value * 2 * pi) * 3.0;
-        return Transform.translate(
-          offset: Offset(0, floatY),
-          child: SizedBox(
-            width: widget.size + 10,
-            height: widget.size + 14,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                Positioned(
-                  top: 1,
-                  child: Container(
-                    width: widget.size * 0.65,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: Colors.cyanAccent, width: 1.8),
-                      boxShadow: [BoxShadow(color: Colors.cyanAccent.withValues(alpha: 0.7), blurRadius: 8)],
-                    ),
-                  ),
-                ),
-                Positioned(
-                  bottom: 0,
-                  child: Container(
-                    width: widget.size,
-                    height: widget.size,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: widget.accent, width: 1.8),
-                      boxShadow: [BoxShadow(color: widget.accent.withValues(alpha: 0.5), blurRadius: 12)],
-                    ),
-                    child: ClipOval(
-                      child: ColorFiltered(
-                        colorFilter: const ColorFilter.matrix([
-                          -0.6, 0.2, 0.8, 0, 40,
-                          0.2, -0.5, 0.9, 0, 50,
-                          0.8, 0.7, -0.3, 0, 80,
-                          0, 0, 0, 1, 0,
-                        ]),
-                        child: Image.asset(
-                          'assets/stickers/pack_angel.png',
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => Container(
-                            color: const Color(0xFF141326),
-                            child: const Center(
-                              child: Text('✦', style: TextStyle(color: Colors.cyanAccent, fontSize: 22, fontWeight: FontWeight.bold)),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-enum DaskayRarity { common, rare, epic, elite, mythic }
-
-class DaskayBadgeItem {
-  final String id;
-  final String titleRu;
-  final String titleEn;
-  final String taskRu;
-  final String taskEn;
-  final DaskayRarity rarity;
-  final int target;
-
-  const DaskayBadgeItem({
-    required this.id,
-    required this.titleRu,
-    required this.titleEn,
-    required this.taskRu,
-    required this.taskEn,
-    required this.rarity,
-    required this.target,
-  });
-}
-
-const List<DaskayBadgeItem> daskayAllBadges = [
-  DaskayBadgeItem(
-    id: 'first_word',
-    titleRu: 'Первое слово',
-    titleEn: 'First Word',
-    taskRu: 'Переведи 5 фраз в чате',
-    taskEn: 'Translate 5 phrases in chat',
-    rarity: DaskayRarity.common,
-    target: 5,
-  ),
-  DaskayBadgeItem(
-    id: 'night_listener',
-    titleRu: 'Ночной слушатель',
-    titleEn: 'Night Listener',
-    taskRu: 'Запусти трек в Daskay Chill',
-    taskEn: 'Play a track in Daskay Chill',
-    rarity: DaskayRarity.common,
-    target: 1,
-  ),
-  DaskayBadgeItem(
-    id: 'bedrott_vibe',
-    titleRu: 'Вайб Андеграунда',
-    titleEn: 'Underground Vibe',
-    taskRu: 'Найди и послушай трек Bedrott или nightshade',
-    taskEn: 'Search and play Bedrott or nightshade',
-    rarity: DaskayRarity.rare,
-    target: 1,
-  ),
-  DaskayBadgeItem(
-    id: 'live_voice_10',
-    titleRu: 'Голос без границ',
-    titleEn: 'Borderless Voice',
-    taskRu: 'Используй голосовой перевод 10 раз',
-    taskEn: 'Use voice translation 10 times',
-    rarity: DaskayRarity.rare,
-    target: 10,
-  ),
-  DaskayBadgeItem(
-    id: 'word_master_70',
-    titleRu: 'Мастер 70 слов',
-    titleEn: '70 Words Master',
-    taskRu: 'Переведи 70 слов в Daskay',
-    taskEn: 'Translate 70 words in Daskay',
-    rarity: DaskayRarity.epic,
-    target: 70,
-  ),
-  DaskayBadgeItem(
-    id: 'party_host',
-    titleRu: 'Душа Пати',
-    titleEn: 'Party Host',
-    taskRu: 'Проведи голосовой или видеозвонок в комнате',
-    taskEn: 'Host a voice or video call in a room',
-    rarity: DaskayRarity.epic,
-    target: 1,
-  ),
-  DaskayBadgeItem(
-    id: 'celestial_architect',
-    titleRu: 'Архитектор Света',
-    titleEn: 'Celestial Architect',
-    taskRu: 'Переведи 300 слов (открывает сияющую рамку и тему Pure Pearl)',
-    taskEn: 'Translate 300 words (unlocks Celestial Aura & Pure Pearl theme)',
-    rarity: DaskayRarity.elite,
-    target: 300,
-  ),
-  DaskayBadgeItem(
-    id: 'supporter',
-    titleRu: 'Supporter ✦',
-    titleEn: 'Supporter ✦',
-    taskRu: 'Поддержи канал @DaskayGlobal или поделись приложением',
-    taskEn: 'Boost @DaskayGlobal or share Daskay with a friend',
-    rarity: DaskayRarity.mythic,
-    target: 1,
-  ),
-  DaskayBadgeItem(
-    id: 'founder',
-    titleRu: 'Founder ✦',
-    titleEn: 'Founder ✦',
-    taskRu: 'Эксклюзивный знак создателя Daskay Global',
-    taskEn: 'Exclusive creator badge of Daskay Global',
-    rarity: DaskayRarity.mythic,
-    target: 1,
-  ),
-];
-
-Color getBadgeRarityColor(DaskayRarity r, Color accent) {
-  switch (r) {
-    case DaskayRarity.common:
-      return const Color(0xFF94A3B8);
-    case DaskayRarity.rare:
-      return const Color(0xFF38BDF8);
-    case DaskayRarity.epic:
-      return const Color(0xFFC084FC);
-    case DaskayRarity.elite:
-      return Colors.white; // Сияющий белый ELITE
-    case DaskayRarity.mythic:
-      return accent;
-  }
-}
-
-String getBadgeRarityLabel(DaskayRarity r) {
-  switch (r) {
-    case DaskayRarity.common:
-      return 'COMMON';
-    case DaskayRarity.rare:
-      return 'RARE';
-    case DaskayRarity.epic:
-      return 'EPIC';
-    case DaskayRarity.elite:
-      return 'ELITE ✦';
-    case DaskayRarity.mythic:
-      return 'MYTHIC ✦';
-  }
-}
-
-class DaskayBadgePill extends StatelessWidget {
-  final DaskayBadgeItem badge;
-  final bool unlocked;
-  final int currentProgress;
-  final Color accent;
-  final bool isRu;
-  final VoidCallback? onTap;
-
-  const DaskayBadgePill({
-    super.key,
-    required this.badge,
-    required this.unlocked,
-    required this.currentProgress,
-    required this.accent,
-    required this.isRu,
-    this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final col = getBadgeRarityColor(badge.rarity, accent);
-    final isElite = badge.rarity == DaskayRarity.elite;
-
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(18),
-          gradient: LinearGradient(
-            colors: unlocked
-                ? [col.withValues(alpha: isElite ? 0.35 : 0.25), const Color(0xFF14131F).withValues(alpha: 0.85)]
-                : [Colors.white.withValues(alpha: 0.04), const Color(0xFF111019).withValues(alpha: 0.8)],
-          ),
-          border: Border.all(
-            color: unlocked ? col.withValues(alpha: isElite ? 0.95 : 0.75) : Colors.white12,
-            width: isElite && unlocked ? 1.6 : 1.0,
-          ),
-          boxShadow: (unlocked && isElite)
-              ? [BoxShadow(color: Colors.white.withValues(alpha: 0.45), blurRadius: 14, spreadRadius: 1)]
-              : [],
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              unlocked ? Icons.auto_awesome : Icons.lock_outline,
-              size: 16,
-              color: unlocked ? col : Colors.white38,
-            ),
-            const SizedBox(width: 6),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  isRu ? badge.titleRu : badge.titleEn,
-                  style: TextStyle(
-                    color: unlocked ? Colors.white : Colors.white54,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 12,
-                  ),
-                ),
-                Text(
-                  unlocked ? getBadgeRarityLabel(badge.rarity) : '${currentProgress.clamp(0, badge.target)} / ${badge.target}',
-                  style: TextStyle(color: unlocked ? col : Colors.white38, fontSize: 9, fontWeight: FontWeight.bold),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class DaskayStickerItem {
-  final String id;
-  final String packId;
-  final String assetPath;
-  final int frameIndex;
-  final String titleRu;
-  final String titleEn;
-  final bool isPremium;
-
-  const DaskayStickerItem({
-    required this.id,
-    required this.packId,
-    required this.assetPath,
-    required this.frameIndex,
-    required this.titleRu,
-    required this.titleEn,
-    this.isPremium = false,
-  });
-
-  String get encodedExtra => '$assetPath|$frameIndex';
-}
-
-const List<DaskayStickerItem> daskayStickers = [
-  DaskayStickerItem(id: 'ang_0', packId: 'angel', assetPath: 'assets/stickers/pack_angel.png', frameIndex: 0, titleRu: 'Держу кулачки', titleEn: 'Praying'),
-  DaskayStickerItem(id: 'ang_1', packId: 'angel', assetPath: 'assets/stickers/pack_angel.png', frameIndex: 1, titleRu: 'Восторг', titleEn: 'Hyped'),
-  DaskayStickerItem(id: 'ang_2', packId: 'angel', assetPath: 'assets/stickers/pack_angel.png', frameIndex: 2, titleRu: 'Хи-хи', titleEn: 'Giggle'),
-  DaskayStickerItem(id: 'ang_3', packId: 'angel', assetPath: 'assets/stickers/pack_angel.png', frameIndex: 3, titleRu: 'Спать пора', titleEn: 'Sleepy'),
-  DaskayStickerItem(id: 'hod_0', packId: 'hoodie', assetPath: 'assets/stickers/pack_hoodie.png', frameIndex: 0, titleRu: 'Удивление', titleEn: 'Shocked'),
-  DaskayStickerItem(id: 'hod_1', packId: 'hoodie', assetPath: 'assets/stickers/pack_hoodie.png', frameIndex: 1, titleRu: 'Подозрительно', titleEn: 'Sus'),
-  DaskayStickerItem(id: 'hod_2', packId: 'hoodie', assetPath: 'assets/stickers/pack_hoodie.png', frameIndex: 2, titleRu: 'На чилле', titleEn: 'Vibing'),
-  DaskayStickerItem(id: 'mik_0', packId: 'miku', assetPath: 'assets/stickers/pack_miku.png', frameIndex: 0, titleRu: 'Обнимаю', titleEn: 'Hug'),
-  DaskayStickerItem(id: 'mik_1', packId: 'miku', assetPath: 'assets/stickers/pack_miku.png', frameIndex: 1, titleRu: 'Круто!', titleEn: 'Awesome!'),
-  DaskayStickerItem(id: 'rck_0', packId: 'rock', assetPath: 'assets/stickers/pack_rock.png', frameIndex: 0, titleRu: 'Рок-вайб', titleEn: 'Rock On', isPremium: true),
-  DaskayStickerItem(id: 'rck_1', packId: 'rock', assetPath: 'assets/stickers/pack_rock.png', frameIndex: 1, titleRu: 'Supporter ✦', titleEn: 'Supporter ✦', isPremium: true),
-];
-
-class AnimatedDaskaySprite extends StatefulWidget {
-  final String assetPath;
-  final int frameIndex;
-  final double size;
-
-  const AnimatedDaskaySprite({super.key, required this.assetPath, required this.frameIndex, this.size = 110});
-
-  factory AnimatedDaskaySprite.fromExtra(String? extra, {double size = 110}) {
-    if (extra == null || !extra.contains('|')) {
-      return AnimatedDaskaySprite(assetPath: 'assets/stickers/pack_angel.png', frameIndex: 0, size: size);
+  void paint(Canvas canvas, Size size) {
+    final fillY = size.height * (1.0 - pct.clamp(0.0, 1.0));
+    final path = Path()..moveTo(0, size.height)..lineTo(0, fillY);
+    for (double x = 0; x <= size.width; x += 6) {
+      path.lineTo(x, fillY + sin((x * 0.14) + phase * 2 * pi) * 3.0);
     }
-    final p = extra.split('|');
-    return AnimatedDaskaySprite(assetPath: p[0], frameIndex: int.tryParse(p[1]) ?? 0, size: size);
+    path..lineTo(size.width, size.height)..close();
+    canvas.drawPath(path, Paint()..color = color.withValues(alpha: 0.38));
   }
-
   @override
-  State<AnimatedDaskaySprite> createState() => _AnimatedDaskaySpriteState();
+  bool shouldRepaint(covariant _WaveFillPainter old) => old.pct != pct || old.phase != phase || old.color != color;
 }
 
-class _AnimatedDaskaySpriteState extends State<AnimatedDaskaySprite> with SingleTickerProviderStateMixin {
-  late AnimationController _ctrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 2200))..repeat(reverse: true);
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final row = widget.frameIndex ~/ 3;
-    final col = widget.frameIndex % 3;
-    final alignX = col == 0 ? -1.0 : (col == 1 ? 0.0 : 1.0);
-    final alignY = row == 0 ? -1.0 : (row == 1 ? 0.0 : 1.0);
-
-    return AnimatedBuilder(
-      animation: _ctrl,
-      builder: (_, child) {
-        final dy = sin(_ctrl.value * pi) * 4.0;
-        return Transform.translate(offset: Offset(0, -dy), child: child);
-      },
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: SizedBox(
-          width: widget.size,
-          height: widget.size,
-          child: FittedBox(
-            fit: BoxFit.cover,
-            alignment: Alignment(alignX, alignY),
-            child: SizedBox(
-              width: widget.size * 2.8,
-              height: widget.size * 2.8,
-              child: Image.asset(
-                widget.assetPath,
-                errorBuilder: (_, __, ___) => Container(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: const Color(0xFF1A172B),
-                    border: Border.all(color: Colors.purpleAccent.withValues(alpha: 0.6), width: 2),
-                  ),
-                  child: const Center(
-                    child: Text('✦', style: TextStyle(color: Colors.white, fontSize: 64)),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class DaskayStickerCard extends StatelessWidget {
-  final DaskayStickerItem item;
-  final bool unlocked;
-  final bool isRu;
-  final double size;
-
-  const DaskayStickerCard({
-    super.key,
-    required this.item,
-    required this.unlocked,
-    required this.isRu,
-    this.size = 86,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Stack(
-          alignment: Alignment.center,
-          children: [
-            Opacity(
-              opacity: unlocked ? 1.0 : 0.35,
-              child: AnimatedDaskaySprite(assetPath: item.assetPath, frameIndex: item.frameIndex, size: size),
-            ),
-            if (!unlocked)
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
-                child: const Icon(Icons.lock, color: Colors.white, size: 18),
-              ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        Text(
-          isRu ? item.titleRu : item.titleEn,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.w600),
-        ),
-      ],
-    );
-  }
-}
-
-class RewardsTab extends StatelessWidget {
+class RewardsTab extends StatefulWidget {
   final Color topColor;
-  final double cornerRadius;
+  final bool isLight;
+  final int surfaceMaterial;
   final int totalMessages;
   final int totalWords;
   final int totalCalls;
-  final int totalFavorites;
   final bool isRu;
-  final bool isSupporter;
-  final bool isFounder;
-  final List<String> ownedPacks;
+  final bool isOrigin;
   final List<String> unlockedBadges;
   final String activeBadge;
-  final Function(String) onClaimPack;
-  final Function(String) onSelectActiveBadge;
-  final VoidCallback onUnlockSupporter;
+  final ValueChanged<String> onSelectActiveBadge;
 
   const RewardsTab({
     super.key,
     required this.topColor,
-    required this.cornerRadius,
+    this.isLight = false,
+    this.surfaceMaterial = 0,
     required this.totalMessages,
     required this.totalWords,
     required this.totalCalls,
-    required this.totalFavorites,
     required this.isRu,
-    required this.isSupporter,
-    required this.isFounder,
-    required this.ownedPacks,
+    required this.isOrigin,
     required this.unlockedBadges,
     required this.activeBadge,
-    required this.onClaimPack,
     required this.onSelectActiveBadge,
-    required this.onUnlockSupporter,
   });
 
-  int _progressFor(DaskayBadgeItem b) {
-    switch (b.id) {
-      case 'first_word':
-      case 'live_voice_10':
-        return totalMessages;
-      case 'word_master_70':
-      case 'celestial_architect':
-        return totalWords;
-      case 'party_host':
-        return totalCalls;
-      case 'supporter':
-        return isSupporter ? 1 : 0;
-      case 'founder':
-        return isFounder ? 1 : 0;
-      default:
-        return unlockedBadges.contains(b.id) ? b.target : 0;
-    }
+  @override
+  State<RewardsTab> createState() => _RewardsTabState();
+}
+
+class _RewardsTabState extends State<RewardsTab> with SingleTickerProviderStateMixin {
+  late AnimationController _waveCtrl;
+  @override
+  void initState() {
+    super.initState();
+    _waveCtrl = AnimationController(vsync: this, duration: const Duration(seconds: 3))..repeat();
+  }
+  @override
+  void dispose() {
+    _waveCtrl.dispose();
+    super.dispose();
+  }
+  double _progressFor(String id) {
+    if (widget.unlockedBadges.contains(id)) return 1.0;
+    if (id == 'first_word') return (widget.totalMessages / 5.0).clamp(0.0, 1.0);
+    if (id == 'live_voice_10') return widget.totalMessages > 0 ? 0.5 : 0.15;
+    if (id == 'night_listener') return 0.35;
+    if (id == 'secret_vibe') return 0.25;
+    if (id == 'word_master_70') return (widget.totalWords / 70.0).clamp(0.0, 1.0);
+    if (id == 'celestial_architect') return (widget.totalWords / 300.0).clamp(0.0, 1.0);
+    if (id == 'origin_creator') return widget.isOrigin ? 1.0 : 0.0;
+    return 0.0;
   }
 
   @override
   Widget build(BuildContext context) {
+    final txt = widget.isLight ? const Color(0xFF11131C) : Colors.white;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
       children: [
-        // Карточка сообщества @DaskayGlobal с наградами за буст и распространение
-        DaskayGlassBox(
-          accent: topColor,
-          glow: true,
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(Icons.bolt_rounded, color: topColor, size: 22),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      isRu ? 'Амбассадор Daskay Global' : 'Daskay Global Supporter',
-                      style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                  if (isSupporter)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(color: topColor, borderRadius: BorderRadius.circular(10)),
-                      child: const Text('ACTIVE ✦', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
-                    ),
-                ],
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(widget.isRu ? 'Артефакты и Бейджи ✦' : 'Artifacts & Badges ✦', style: TextStyle(color: txt, fontSize: 20, fontWeight: FontWeight.bold)),
+            if (widget.activeBadge.isNotEmpty)
+              TextButton(
+                onPressed: () => widget.onSelectActiveBadge(''),
+                child: Text(widget.isRu ? 'Снять бейдж' : 'Unequip', style: TextStyle(color: widget.topColor, fontSize: 12)),
               ),
-              const SizedBox(height: 8),
-              Text(
-                isRu
-                    ? 'Поддержи развитие сообщества @DaskayGlobal или поделись приложением с другом — и получи мифический бейдж Supporter ✦ и стикерпак!'
-                    : 'Boost @DaskayGlobal or share Daskay with a friend to unlock the Mythic Supporter ✦ badge and sticker pack!',
-                style: const TextStyle(color: Colors.white70, fontSize: 12),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.icon(
-                      style: FilledButton.styleFrom(backgroundColor: topColor),
-                      onPressed: () async {
-                        onUnlockSupporter();
-                        await launchUrl(Uri.parse('https://t.me'), mode: LaunchMode.externalApplication);
-                      },
-                      icon: const Icon(Icons.rocket_launch_rounded, size: 16),
-                      label: Text(isRu ? 'Boost Канала' : 'Boost Channel', style: const TextStyle(fontSize: 12)),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: BorderSide(color: topColor)),
-                      onPressed: () {
-                        onUnlockSupporter();
-                        Share.share(isRu
-                            ? 'Попробуй Daskay Global — мессенджер-переводчик нового поколения: https://t.me'
-                            : 'Try Daskay Global — next-gen voice translator & messenger: https://t.me');
-                      },
-                      icon: const Icon(Icons.share_rounded, size: 16),
-                      label: Text(isRu ? 'Поделиться' : 'Share App', style: const TextStyle(fontSize: 12)),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        Text(
-          isRu ? 'Бейджики и задания (нажми чтобы закрепить)' : 'Badges & Quests (tap to equip)',
-          style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
+          ],
         ),
         const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: daskayAllBadges.map((b) {
-            final prog = _progressFor(b);
-            final unlocked = unlockedBadges.contains(b.id) || prog >= b.target;
-            return DaskayBadgePill(
-              badge: b,
-              unlocked: unlocked,
-              currentProgress: prog,
-              accent: topColor,
-              isRu: isRu,
-              onTap: () {
-                if (unlocked) {
-                  onSelectActiveBadge(b.id);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      duration: const Duration(seconds: 1),
-                      content: Text(isRu ? 'Бейджик «${b.titleRu}» закреплён!' : 'Badge "${b.titleEn}" equipped!'),
+        ...daskayAllBadges.map((b) {
+          final pct = _progressFor(b.id);
+          final unlocked = widget.unlockedBadges.contains(b.id) || (b.id == 'origin_creator' && widget.isOrigin) || pct >= 1.0;
+          final equipped = widget.activeBadge == b.id;
+          return DaskayGlassBox(
+            accent: b.color,
+            isLight: widget.isLight,
+            surfaceMaterial: widget.surfaceMaterial,
+            glow: equipped,
+            margin: const EdgeInsets.only(bottom: 10),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: b.color.withValues(alpha: 0.16), border: Border.all(color: b.color)),
+                  child: Center(child: Text(b.id == 'origin_creator' ? '❖' : '✦', style: TextStyle(color: b.color, fontSize: 20, fontWeight: FontWeight.bold))),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(widget.isRu ? b.titleRu : b.titleEn, style: TextStyle(color: txt, fontWeight: FontWeight.bold, fontSize: 14)),
+                      const SizedBox(height: 3),
+                      Text(widget.isRu ? b.hintRu : b.hintEn, style: TextStyle(color: txt.withValues(alpha: 0.65), fontSize: 11, fontStyle: FontStyle.italic)),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                GestureDetector(
+                  onTap: unlocked ? () => widget.onSelectActiveBadge(equipped ? '' : b.id) : null,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: SizedBox(
+                      width: 86,
+                      height: 36,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Container(color: b.color.withValues(alpha: 0.12)),
+                          AnimatedBuilder(
+                            animation: _waveCtrl,
+                            builder: (_, __) => CustomPaint(painter: _WaveFillPainter(pct, b.color, _waveCtrl.value)),
+                          ),
+                          Center(
+                            child: Text(
+                              equipped ? (widget.isRu ? 'Надет' : 'Equipped') : (unlocked ? (widget.isRu ? 'Получить' : 'Claim') : '${(pct * 100).round()}%'),
+                              style: TextStyle(color: txt, fontSize: 11, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  );
-                } else {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      duration: const Duration(seconds: 2),
-                      content: Text(isRu ? 'Задание: ${b.taskRu}' : 'Quest: ${b.taskEn}'),
-                    ),
-                  );
-                }
-              },
-            );
-          }).toList(),
-        ),
-        const SizedBox(height: 18),
-        Text(isRu ? 'Стикерпаки Daskay' : 'Daskay Sticker Packs', style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 10),
-        DaskayGlassBox(
-          accent: topColor,
-          padding: const EdgeInsets.all(14),
-          child: Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            alignment: WrapAlignment.center,
-            children: daskayStickers.map((st) {
-              final unlocked = !st.isPremium || isSupporter || totalMessages >= 15;
-              return DaskayStickerCard(item: st, unlocked: unlocked, isRu: isRu, size: 78);
-            }).toList(),
-          ),
-        ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        }),
       ],
     );
   }
