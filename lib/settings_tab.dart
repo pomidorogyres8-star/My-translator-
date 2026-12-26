@@ -381,15 +381,19 @@ class _SettingsTabState extends State<SettingsTab> {
               ActionChip(label: const Text('Daskay Abyss'), onPressed: () => widget.onColorsChanged(const Color(0xFF0F0E17), const Color(0xFF1A1829), const Color(0xFF2E234E), const Color(0xFF7C3AED), const Color(0xFFF8FAFC))),
               ActionChip(label: const Text('Graphite'), onPressed: () => widget.onColorsChanged(const Color(0xFF18181B), const Color(0xFF27272A), const Color(0xFF3F3F46), const Color(0xFF52525B), const Color(0xFFFAFAFA))),
               ActionChip(label: const Text('Emerald'), onPressed: () => widget.onColorsChanged(const Color(0xFFECFDF5), const Color(0xFFFFFFFF), const Color(0xFFA7F3D0), const Color(0xFF059669), const Color(0xFF064E3B))),
-              ...widget.customThemes.map((t) => InputChip(
+            
+
+               
+              ...widget.customThemes.map((DaskayThemePreset t) => InputChip(
                     label: Text(t.name),
                     onPressed: () {
                       widget.onColorsChanged(t.bg, t.enBubble, t.ruBubble, t.top, t.text);
                       widget.onWallpaperChanged(widget.wallpaperPath, t.patternIndex);
                     },
-                    onDeleted: () => widget.onCustomThemesChanged(widget.customThemes.where((x) => x.id != t.id).toList()),
+                    onDeleted: () => widget.onCustomThemesChanged(widget.customThemes.where((DaskayThemePreset x) => x.id != t.id).toList()),
                   )),
               ActionChip(
+
                 avatar: const Icon(Icons.add, size: 16),
                 label: Text(ru ? 'Сохранить свою' : 'Save Mine'),
                 onPressed: _saveCustomThemeDialog,
