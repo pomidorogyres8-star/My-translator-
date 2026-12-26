@@ -1,4 +1,4 @@
-name: Build Duskay APK
+name: Build Daskay APK
 on: [push]
 jobs:
   build:
@@ -12,15 +12,17 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
-      - run: flutter create . --platforms=android --project-name duskay
+      - run: mkdir -p assets/stickers
+      - run: flutter create . --platforms=android
       - run: |
-          sed -i 's/android:label="duskay"/android:label="Duskay"/' android/app/src/main/AndroidManifest.xml
-          sed -i 's/<application/<uses-permission android:name="android.permission.RECORD_AUDIO"\/>\n<uses-permission android:name="android.permission.INTERNET"\/>\n<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"\/>\n<uses-permission android:name="android.permission.CAMERA"\/>\n<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"\/>\n<uses-permission android:name="android.permission.READ_MEDIA_AUDIO"\/>\n<uses-permission android:name="android.permission.READ_MEDIA_IMAGES"\/>\n<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"\/>\n<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"\/>\n<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"\/>\n<application/' android/app/src/main/AndroidManifest.xml
+          sed -i 's/android:label="duskay"/android:label="Daskay"/g' android/app/src/main/AndroidManifest.xml
+          sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/><uses-permission android:name="android.permission.RECORD_AUDIO"\/><uses-permission android:name="android.permission.CAMERA"\/><uses-permission android:name="android.permission.USE_BIOMETRIC"\/><uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"\/><application/' android/app/src/main/AndroidManifest.xml
+          sed -i 's/FlutterActivity/FlutterFragmentActivity/g' android/app/src/main/kotlin/com/example/duskay/MainActivity.kt || true
           python3 -c "
-          import zlib, struct
+          import zlib, struct, os
           def make_png(size):
               raw = bytearray()
-              c = size // 2
+              c = size / 2
               for y in range(size):
                   raw.append(0)
                   for x in range(size):
@@ -28,19 +30,20 @@ jobs:
                       d = (dx*dx + dy*dy) ** 0.5
                       if d < size * 0.22:
                           raw.extend([255, 255, 255, 255])
-                      elif size * 0.28 < d < size * 0.34:
-                          raw.extend([196, 181, 253, 255])
+                      elif size * 0.28 < d < size * 0.44:
+                          raw.extend([155, 107, 255, 255])
                       else:
-                          raw.extend([109, 40, 217, 255])
+                          raw.extend([10, 9, 18, 255])
               def chunk(t, b):
                   return struct.pack('>I', len(b)) + t + b + struct.pack('>I', zlib.crc32(t + b) & 0xffffffff)
               ihdr = struct.pack('>IIBBBBB', size, size, 8, 6, 0, 0, 0)
               return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', ihdr) + chunk(b'IDAT', zlib.compress(bytes(raw))) + chunk(b'IEND', b'')
           for folder, sz in [('mipmap-mdpi',48),('mipmap-hdpi',72),('mipmap-xhdpi',96),('mipmap-xxhdpi',144),('mipmap-xxxhdpi',192)]:
-              open(f'android/app/src/main/res/{folder}/ic_launcher.png', 'wb').write(make_png(sz))
+              os.makedirs(f'android/app/src/main/res/{folder}', exist_ok=True)
+              open(f'android/app/src/main/res/{folder}/ic_launcher.png','wb').write(make_png(sz))
           "
-      - run: flutter build apk --release
+      - run: flutter build apk --release --no-shrink
       - uses: actions/upload-artifact@v4
         with:
-          name: Duskay
+          name: Daskay-Global-APK
           path: build/app/outputs/flutter-apk/app-release.apk
