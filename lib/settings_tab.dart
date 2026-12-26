@@ -310,10 +310,11 @@ class _SettingsTabState extends State<SettingsTab> {
               right: 14,
               child: GestureDetector(
                 onTap: () async {
-                  final res = await FilePicker.platform.pickFiles(type: FileType.media);
-                  if (res != null && res.files.single.path != null) {
-                    _saveProf(bnPath: res.files.single.path!);
+                                    final res = await ImagePicker().pickMedia();
+                  if (res != null) {
+                    _saveProf(bnPath: res.path);
                   }
+
                 },
                 child: DaskayGlassBox(
                   accent: widget.topColor,
