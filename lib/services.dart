@@ -1,130 +1,3 @@
-import 'dart:convert';
-import 'dart:io';
-import 'dart:math';
-import 'dart:typed_data';
-import 'package:http/http.dart' as http;
-import 'package:geolocator/geolocator.dart';
-import 'package:path_provider/path_provider.dart';
-import 'models.dart';
-
-class DaskayServices {
-  static const String _bucket = 'A7x9mPq2L8vR4nK1';
-
-  static String cleanTag(String raw) {
-    var t = raw.trim().toLowerCase().replaceAll(RegExp(r'[^a-z0-9_]'), '');
-    if (t.isEmpty) t = 'user';
-    return '@$t';
-  }
-
-  static String _hashPin(String pin) {
-    int h = 5381;
-    for (final c in pin.codeUnits) {
-      h = ((h << 5) + h) + c;
-    }
-    return (h & 0x7FFFFFFF).toRadixString(16);
-  }
-
-  static Future<String?> registerOrLoginUser({
-    required DaskayUserCard card,
-    required String secretKey,
-    required bool visibleInSearch,
-  }) async {
-    try {
-      final tagKey = cleanTag(card.tag).substring(1);
-      final uri = Uri.https('kvdb.io', '/$_bucket/user_$tagKey');
-      final res = await http.get(uri).timeout(const Duration(seconds: 5));
-      final keyHash = _hashPin(secretKey);
-
-      if (res.statusCode == 200 && res.body.isNotEmpty) {
-        final existing = jsonDecode(res.body);
-        if (existing['keyHash'] != null && existing['keyHash'] != keyHash) {
-          return 'TAKEN';
-        }
-      }
-
-      if (!visibleInSearch) {
-        await http.delete(uri).timeout(const Duration(seconds: 4));
-        return 'OK';
-      }
-
-      final payload = {
-        ...card.toJson(),
-        'keyHash': keyHash,
-        'updatedAt': DateTime.now().millisecondsSinceEpoch,
-      };
-      await http.post(uri, body: jsonEncode(payload)).timeout(const Duration(seconds: 5));
-      return 'OK';
-    } catch (_) {
-      return 'OFFLINE';
-    }
-  }
-
-  static Future<DaskayUserCard?> findUserByTag(String rawTag) async {
-    try {
-      final tagKey = cleanTag(rawTag).substring(1);
-      final uri = Uri.https('kvdb.io', '/$_bucket/user_$tagKey');
-      final res = await http.get(uri).timeout(const Duration(seconds: 5));
-      if (res.statusCode == 200 && res.body.isNotEmpty) {
-        return DaskayUserCard.fromJson(jsonDecode(res.body));
-      }
-    } catch (_) {}
-    return null;
-  }
-
-  static Future<bool> sendRoomInvite({
-    required String toTag,
-    required String fromTag,
-    required String fromName,
-    required String roomCode,
-    required bool isCall,
-  }) async {
-    try {
-      final tagKey = cleanTag(toTag).substring(1);
-      final uri = Uri.https('kvdb.io', '/$_bucket/inbox_$tagKey');
-      final payload = {
-        'fromTag': cleanTag(fromTag),
-        'fromName': fromName,
-        'roomCode': roomCode,
-        'isCall': isCall,
-        'ts': DateTime.now().millisecondsSinceEpoch,
-      };
-      final res = await http.post(uri, body: jsonEncode(payload)).timeout(const Duration(seconds: 5));
-      return res.statusCode == 200 || res.statusCode == 201;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  static Future<Map<String, dynamic>?> checkIncomingInvite(String myTag) async {
-    try {
-      final tagKey = cleanTag(myTag).substring(1);
-      final uri = Uri.https('kvdb.io', '/$_bucket/inbox_$tagKey');
-      final res = await http.get(uri).timeout(const Duration(seconds: 4));
-      if (res.statusCode == 200 && res.body.isNotEmpty) {
-        final data = jsonDecode(res.body);
-        final ts = data['ts'] is int ? data['ts'] as int : 0;
-        if (DateTime.now().millisecondsSinceEpoch - ts < 90000) {
-          return Map<String, dynamic>.from(data);
-        }
-      }
-    } catch (_) {}
-    return null;
-  }
-
-  static Future<void> clearIncomingInvite(String myTag) async {
-    try {
-      final tagKey = cleanTag(myTag).substring(1);
-      await http.delete(Uri.https('kvdb.io', '/$_bucket/inbox_$tagKey')).timeout(const Duration(seconds: 3));
-    } catch (_) {}
-  }
-
-  static Future<void> deleteUserFromNetwork(String myTag) async {
-    try {
-      final tagKey = cleanTag(myTag).substring(1);
-      await http.delete(Uri.https('kvdb.io', '/$_bucket/user_$tagKey')).timeout(const Duration(seconds: 4));
-      await http.delete(Uri.https('kvdb.io', '/$_bucket/inbox_$tagKey')).timeout(const Duration(seconds: 4));
-    } catch (_) {}
-  }
   static Future<Map<String, dynamic>?> createLocalVoiceProfile(String filePath) async {
     try {
       final file = File(filePath);
@@ -168,23 +41,56 @@ class DaskayServices {
     }
   }
 
-  static Future<String?> translateGoogle(String text, String sl, String tl) async {
+  // Автономный локальный кэш переводов на телефоне
+  static Future<void> saveCachedTranslation(String src, String translated) async {
     try {
-      final host = ['translate', 'googleapis', 'com'].join('.');
-      final uri = Uri.https(host, '/translate_a/single', {
-        'client': 'gtx',
-        'sl': sl,
-        'tl': tl,
-        'dt': 't',
-        'q': text,
-      });
-      final res = await http.get(uri).timeout(const Duration(seconds: 4));
-      if (res.statusCode == 200) {
-        final data = jsonDecode(res.body);
-        final parts = data[0] as List;
-        return parts.map((e) => e[0].toString()).join('');
+      final p = await SharedPreferences.getInstance();
+      final raw = p.getString('daskay_tr_cache');
+      final Map<String, dynamic> map = raw != null ? jsonDecode(raw) : {};
+      map[src.toLowerCase().trim()] = translated;
+      if (map.length > 400) {
+        map.remove(map.keys.first);
       }
+      await p.setString('daskay_tr_cache', jsonEncode(map));
     } catch (_) {}
+  }
+
+  static Future<String?> getCachedTranslation(String src) async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      final raw = p.getString('daskay_tr_cache');
+      if (raw == null) return null;
+      final Map<String, dynamic> map = jsonDecode(raw);
+      return map[src.toLowerCase().trim()]?.toString();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // Надёжный переводчик с 2 клиентами и автоповторами
+  static Future<String?> translateGoogle(String text, String sl, String tl) async {
+    final host = ['translate', 'googleapis', 'com'].join('.');
+    for (final client in ['gtx', 'dict-chrome-ex']) {
+      try {
+        final uri = Uri.https(host, '/translate_a/single', {
+          'client': client,
+          'sl': sl,
+          'tl': tl,
+          'dt': 't',
+          'q': text,
+        });
+        final res = await http.get(uri).timeout(const Duration(seconds: 4));
+        if (res.statusCode == 200) {
+          final data = jsonDecode(res.body);
+          final parts = data[0] as List;
+          final joined = parts.map((e) => e[0].toString()).join('').trim();
+          if (joined.isNotEmpty) {
+            await saveCachedTranslation(text, joined);
+            return joined;
+          }
+        }
+      } catch (_) {}
+    }
     return null;
   }
 
@@ -197,13 +103,32 @@ class DaskayServices {
         final data = jsonDecode(res.body);
         final tr = data['responseData']?['translatedText']?.toString();
         if (tr != null && !tr.toUpperCase().contains('INVALID LANGUAGE')) {
-          return tr;
+          final clean = tr.trim();
+          await saveCachedTranslation(text, clean);
+          return clean;
         }
       }
     } catch (_) {}
     return null;
   }
 
+  // Построение embed-ссылки для SoundCloud или Spotify (поиск или прямая ссылка)
+  static String buildMusicEmbedUrl(String sourceType, String queryOrUrl) {
+    final q = queryOrUrl.trim();
+    if (sourceType == 'spotify') {
+      if (q.contains('https://spotify.com')) {
+        return q.replaceFirst('https://spotify.com', 'https://spotify.com');
+      }
+      final enc = Uri.encodeComponent(q.isEmpty ? 'Bedrott' : q);
+      return 'https://spotify.com';
+    }
+    if (q.contains('https://soundcloud.com')) {
+      final encUrl = Uri.encodeComponent(q);
+      return 'https://soundcloud.com';
+    }
+    final enc = Uri.encodeComponent(q.isEmpty ? 'lofi chill' : q);
+    return 'https://soundcloud.com';
+  }
   static const Map<String, String> _ruToEnBase = {
     'привет': 'Hello!',
     'здравствуйте': 'Hello!',
@@ -234,6 +159,10 @@ class DaskayServices {
     'позвони мне': 'Call me',
     'я устал': 'I am tired',
     'ура': 'Hooray!',
+    'где туалет': 'Where is the restroom?',
+    'счёт пожалуйста': 'The check, please',
+    'я из россии': 'I am from Russia',
+    'говорите медленнее': 'Speak slower, please',
   };
 
   static const Map<String, String> _enToRuBase = {
@@ -269,34 +198,64 @@ class DaskayServices {
 
   static String? translateBuiltInOffline(String text, bool fromEn) {
     final clean = text.toLowerCase().replaceAll(RegExp(r'[!?.,]'), '').trim();
-    return fromEn ? _enToRuBase[clean] : _ruToEnBase[clean];
+    final direct = fromEn ? _enToRuBase[clean] : _ruToEnBase[clean];
+    if (direct != null) return direct;
+
+    final words = clean.split(RegExp(r'\s+'));
+    if (words.length > 1 && words.length <= 8) {
+      final dict = fromEn ? _enToRuBase : _ruToEnBase;
+      final translatedWords = words.map((w) => dict[w] ?? w).toList();
+      if (translatedWords.join(' ') != words.join(' ')) {
+        return translatedWords.join(' ');
+      }
+    }
+    return null;
+  }
+
+  // Живой ИИ-ассистент Alter Daskay с обязательными контент-фильтрами безопасности 16+
+  static Future<String> askAlterDaskayLive(String question, bool isRuUi) async {
+    final q = question.toLowerCase().trim();
+    const blocked = ['суицид', 'убить', 'наркот', 'порно', 'взлом', 'бомб', 'suicide', 'kill', 'drugs', 'porn', 'hack'];
+    for (final w in blocked) {
+      if (q.contains(w)) {
+        return isRuUi
+            ? '✦ Я соблюдаю правила безопасности Daskay (16+) и не обсуждаю запрещённые темы. Давай лучше поговорим о музыке, языках или путешествиях!'
+            : '✦ I follow Daskay Safety Guidelines (16+) and cannot discuss restricted topics. Let us chat about music, languages, or travel instead!';
+      }
+    }
+
+    try {
+      final sys = isRuUi
+          ? 'Ты Alter Daskay — дружелюбный, живой и человечный помощник внутри мессенджера Daskay. Отвечай коротко (2-3 предложения), тепло, без канцелярита и без старых эмодзи (используй только символ ✦). Запрещены темы 18+, насилие, медицина и финансы.'
+          : 'You are Alter Daskay, a warm, human-like companion inside Daskay messenger. Reply briefly (2-3 sentences), naturally, no old emojis (use only ✦). Strict safety guardrails: no NSFW, violence, medical or legal advice.';
+      final prompt = Uri.encodeComponent('$sys\nUser: $question');
+      final res = await http.get(Uri.https('text.pollinations.ai', '/$prompt')).timeout(const Duration(seconds: 7));
+      if (res.statusCode == 200 && res.body.trim().isNotEmpty && res.body.length < 700) {
+        return res.body.trim();
+      }
+    } catch (_) {}
+
+    if (q.contains('познаком') || q.contains('meet') || q.contains('привет')) {
+      return isRuUi
+          ? '✦ Держи пару живых вариантов:\n• "Hey! Nice to meet you, how is your day going?"\n• "Hi there! Love your vibe, where are you from?"'
+          : '✦ Try these natural openers:\n• "Привет! Рад познакомиться, как проходит день?"\n• "Привет! Отличный вайб, откуда ты?"';
+    }
+    return isRuUi
+        ? '✦ Я на связи! Могу помочь сформулировать фразу на английском, разобрать сленг из чата или подсказать, как включить режим Призрака и пати-комнату.'
+        : '✦ I am right here! Ask me how to phrase something naturally, break down slang, or explore Daskay Global features.';
   }
 
   static String explainNuance(String orig, String trans, bool isRuUi) {
     final low = '${orig.toLowerCase()} ${trans.toLowerCase()}';
     if (low.contains('break a leg')) {
-      return isRuUi
-          ? 'Идиома: «Ни пуха ни пера!» (пожелание удачи перед выступлением).'
-          : 'Idiom: Means "Good luck!" before a performance.';
-    }
-    if (low.contains('piece of cake')) {
-      return isRuUi
-          ? 'Идиома: «Проще простого / пустяки».'
-          : 'Idiom: Something very easy to do.';
+      return isRuUi ? 'Идиома: «Ни пуха ни пера!» (пожелание удачи).' : 'Idiom: Means "Good luck!" before an event.';
     }
     if (low.contains('dunno') || low.contains('gonna') || low.contains('wanna')) {
-      return isRuUi
-          ? 'Разговорное сокращение для неформальной переписки.'
-          : 'Casual slang contraction used in informal chat.';
-    }
-    if (low.contains('could you please')) {
-      return isRuUi
-          ? 'Вежливый деловой оборот, звучит максимально уважительно.'
-          : 'Polite formal phrasing suitable for business or strangers.';
+      return isRuUi ? 'Разговорное сокращение для живого неформального диалога.' : 'Casual contraction used in everyday speech.';
     }
     return isRuUi
-        ? 'Совет: нажмите 0.7x для медленного произношения или звёздочку чтобы сохранить в словарь.'
-        : 'Tip: Tap 0.7x for slow pronunciation or star to save to your dictionary.';
+        ? 'Нажми 0.7x для медленного произношения или спроси Alter Daskay (✦) в углу экрана.'
+        : 'Tap 0.7x for slow audio or ask Alter Daskay (✦) in the top corner.';
   }
 
   static String applyStylePreprocess(String text, int mode) {
