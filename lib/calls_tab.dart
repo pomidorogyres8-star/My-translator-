@@ -1,532 +1,371 @@
+import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
-import 'package:share_plus/share_plus.dart';
+import 'package:speech_to_text/speech_to_text.dart';
 import 'models.dart';
 import 'services.dart';
-import 'in_app_screens.dart';
 import 'stickers_rewards.dart';
 
 class CallsTab extends StatefulWidget {
   final Color topColor;
-  final double cornerRadius;
+  final bool isLight;
+  final int surfaceMaterial;
   final String? roomCode;
   final bool iAmEnglishSide;
   final List<Map<String, dynamic>> roomMembers;
   final List<CallRecord> callHistory;
-  final List<DaskayUserCard> recentContacts;
-  final List<String> blockedTags;
-  final String myTag;
-  final String myName;
   final bool isRu;
-  final bool ghostMode;
-  final Function(String code, bool isEnglishSide) onJoinRoom;
+  final Function(String, bool) onJoinRoom;
   final VoidCallback onLeaveRoom;
   final Function(CallRecord) onAddCall;
-  final Function(DaskayUserCard) onSaveContact;
+  final Future<String> Function(String, bool) onTranslate;
+  final Future<void> Function(String, bool) onSpeak;
 
   const CallsTab({
     super.key,
     required this.topColor,
-    required this.cornerRadius,
+    this.isLight = false,
+    this.surfaceMaterial = 0,
     required this.roomCode,
     required this.iAmEnglishSide,
     required this.roomMembers,
     required this.callHistory,
-    required this.recentContacts,
-    required this.blockedTags,
-    required this.myTag,
-    required this.myName,
     required this.isRu,
-    required this.ghostMode,
     required this.onJoinRoom,
     required this.onLeaveRoom,
     required this.onAddCall,
-    required this.onSaveContact,
+    required this.onTranslate,
+    required this.onSpeak,
   });
 
   @override
   State<CallsTab> createState() => _CallsTabState();
 }
 
-class _CallsTabState extends State<CallsTab> {
-  final _codeCtrl = TextEditingController();
-  final _searchTagCtrl = TextEditingController();
-  final _descCtrl = TextEditingController(text: 'Уютное место для общения, музыки и новых знакомств.');
-  DaskayUserCard? _foundUser;
-  String _searchStatus = '';
-  bool _searching = false;
-  bool _isSelfTag = false;
+class _CallsTabState extends State<CallsTab> with SingleTickerProviderStateMixin {
+  final TextEditingController _codeCtrl = TextEditingController();
+  final SpeechToText _callSpeech = SpeechToText();
+  bool _iAmEn = false;
 
-  String _genCode() => (100000 + Random().nextInt(899999)).toString();
+  // Тест-звонок / Тест-видеозвонок с Alex (New York) на одном телефоне
+  bool _inTestCall = false;
+  bool _isVideoTest = false;
+  bool _micMuted = false;
+  bool _camOn = true;
+  bool _alexSpeaking = false;
+  int _callSeconds = 0;
+  Timer? _callTimer;
+  String _subOrig = '';
+  String _subTrans = '';
+  final List<ChatMessage> _testCallHistory = [];
+  late AnimationController _pulseCtrl;
 
-  Future<void> _searchUser() async {
-    final raw = _searchTagCtrl.text.trim();
-    if (raw.isEmpty) return;
-    final clean = DaskayServices.cleanTag(raw);
+  @override
+  void initState() {
+    super.initState();
+    _pulseCtrl = AnimationController(vsync: this, duration: const Duration(seconds: 2))..repeat(reverse: true);
+  }
 
-    // Проверка на ввод собственного @username
-    if (clean == DaskayServices.cleanTag(widget.myTag)) {
-      setState(() {
-        _foundUser = null;
-        _isSelfTag = true;
-        _searchStatus = widget.isRu
-            ? '✦ Это ваш собственный @username ($clean)'
-            : '✦ This is your own @username ($clean)';
-      });
-      return;
-    }
+  @override
+  void dispose() {
+    _callTimer?.cancel();
+    _codeCtrl.dispose();
+    _pulseCtrl.dispose();
+    _callSpeech.stop();
+    super.dispose();
+  }
 
-    if (widget.blockedTags.contains(clean)) {
-      setState(() {
-        _foundUser = null;
-        _isSelfTag = false;
-        _searchStatus = widget.isRu ? 'Пользователь в чёрном списке' : 'User is blocked';
-      });
-      return;
-    }
+  String _genCode() => (100000 + Random().nextInt(900000)).toString();
 
+  void _startSoloTestCall(bool video) {
     setState(() {
-      _searching = true;
-      _isSelfTag = false;
-      _searchStatus = '';
-      _foundUser = null;
+      _inTestCall = true;
+      _isVideoTest = video;
+      _micMuted = false;
+      _camOn = video;
+      _callSeconds = 0;
+      _subOrig = 'Alex: Hey! Ready to test live translation?';
+      _subTrans = 'Алекс: Привет! Готов протестировать живой перевод?';
     });
-
-    final user = await DaskayServices.findUserByTag(clean);
-    if (!mounted) return;
-    setState(() {
-      _searching = false;
-      _foundUser = user;
-      if (user == null) {
-        _searchStatus = widget.isRu
-            ? 'Пользователь $clean не найден или включил режим Призрака'
-            : 'User $clean not found or Ghost Mode is active';
-      } else {
-        widget.onSaveContact(user);
-      }
+    widget.onAddCall(CallRecord(roomCode: 'ALEX-NY', isVideo: video, date: 'Test Call', participants: 2));
+    widget.onSpeak('Hey! Ready to test live translation?', true);
+    _callTimer?.cancel();
+    _callTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() => _callSeconds++);
     });
   }
 
-  Future<void> _inviteUser(DaskayUserCard user, bool withCall) async {
-    final code = widget.roomCode ?? _genCode();
-    if (widget.roomCode == null) {
-      widget.onJoinRoom(code, !widget.isRu);
-    }
-    final ok = await DaskayServices.sendRoomInvite(
-      toTag: user.tag,
-      fromTag: widget.ghostMode ? '@ghost' : widget.myTag,
-      fromName: widget.ghostMode ? 'Ghost User' : widget.myName,
-      roomCode: code,
-      isCall: withCall,
-    );
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(ok
-              ? (widget.isRu ? 'Приглашение отправлено ${user.name}!' : 'Invite sent to ${user.name}!')
-              : (widget.isRu ? 'Ошибка сети' : 'Network error')),
-        ),
-      );
-    }
-    if (withCall && mounted) _openCall(code, true);
+  void _endSoloTestCall() {
+    _callTimer?.cancel();
+    _callSpeech.stop();
+    setState(() => _inTestCall = false);
   }
 
-  void _openCall(String code, bool video) {
-    widget.onAddCall(
-      CallRecord(
-        roomCode: code,
-        isVideo: video,
-        date: DateTime.now().toString().substring(0, 16),
-        participants: max(2, widget.roomMembers.length),
-      ),
-    );
-    Navigator.of(context).push(
-      PageRouteBuilder(
-        transitionDuration: const Duration(milliseconds: 320),
-        pageBuilder: (_, __, ___) => InAppCallScreen(
-          roomCode: code,
-          userName: widget.ghostMode ? 'Ghost' : widget.myName,
-          videoEnabled: video,
-          topColor: widget.topColor,
-          isRu: widget.isRu,
-        ),
-        transitionsBuilder: (_, anim, __, child) => FadeTransition(opacity: anim, child: child),
-      ),
+  Future<void> _speakToAlexInCall() async {
+    if (_micMuted) return;
+    final ok = await _callSpeech.initialize();
+    if (!ok) return;
+    setState(() => _subOrig = widget.isRu ? 'Слушаю тебя...' : 'Listening...');
+    await _callSpeech.listen(
+      localeId: widget.isRu ? 'ru_RU' : 'en_US',
+      pauseFor: const Duration(seconds: 3),
+      onResult: (res) async {
+        if (res.finalResult && res.recognizedWords.trim().isNotEmpty) {
+          final mySpoken = res.recognizedWords.trim();
+          final myEn = await widget.onTranslate(mySpoken, false);
+          if (!mounted) return;
+          setState(() {
+            _subOrig = mySpoken;
+            _subTrans = myEn;
+            _alexSpeaking = true;
+          });
+          await widget.onSpeak(myEn, true);
+          final alexEn = await DaskayServices.askAlexNewYorkBot(_testCallHistory, myEn);
+          final alexRu = await widget.onTranslate(alexEn, true);
+          if (!mounted) return;
+          _testCallHistory.add(ChatMessage(id: '${DateTime.now().millisecondsSinceEpoch}', orig: alexEn, trans: alexRu, isEn: true, senderTag: '@alex_ny'));
+          setState(() {
+            _subOrig = 'Alex: $alexEn';
+            _subTrans = alexRu;
+          });
+          await widget.onSpeak(alexEn, true);
+          if (mounted) setState(() => _alexSpeaking = false);
+        }
+      },
     );
   }
   @override
   Widget build(BuildContext context) {
-    final activeCode = widget.roomCode ?? 'PUBLIC';
-    final membersCount = max(1, widget.roomMembers.length);
-
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 100),
-      children: [
-        // Карточка Daskay Room (как на твоём концепте)
-        DaskayGlassBox(
+    final txt = widget.isLight ? const Color(0xFF11131C) : Colors.white;
+    if (_inTestCall) {
+      final mm = (_callSeconds ~/ 60).toString().padLeft(2, '0');
+      final ss = (_callSeconds % 60).toString().padLeft(2, '0');
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 105),
+        child: DaskayGlassBox(
           accent: widget.topColor,
+          isLight: widget.isLight,
+          surfaceMaterial: widget.surfaceMaterial,
           glow: true,
-          padding: const EdgeInsets.all(16),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  DaskayMascotAvatar(presetIndex: 4, radius: 34, accent: widget.topColor),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                widget.roomCode == null ? 'Daskay Party Room' : 'Room #${widget.roomCode}',
-                                style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
-                              ),
-                            ),
-                            Icon(Icons.favorite_border_rounded, color: widget.topColor, size: 20),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          widget.isRu ? 'Общайся. Находи своих. Пати 3+ чел.' : 'Connect. Find your people. Party 3+.',
-                          style: const TextStyle(color: Colors.white70, fontSize: 12),
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 6,
-                          children: [
-                            _metaChip(Icons.people_alt_rounded, '$membersCount'),
-                            _metaChip(Icons.public_rounded, widget.roomCode == null ? (widget.isRu ? 'Публичная' : 'Public') : (widget.isRu ? 'Приватная' : 'Private')),
-                          ],
-                        ),
-                      ],
+                  Text(_isVideoTest ? 'Video Call • Alex (NY)' : 'Voice Call • Alex (NY)', style: TextStyle(color: txt, fontWeight: FontWeight.bold)),
+                  Text('$mm:$ss', style: TextStyle(color: widget.topColor, fontWeight: FontWeight.bold)),
+                ],
+              ),
+              const Spacer(),
+              AnimatedBuilder(
+                animation: _pulseCtrl,
+                builder: (_, __) => Container(
+                  padding: EdgeInsets.all(14 + (_alexSpeaking ? _pulseCtrl.value * 14 : 4)),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: widget.topColor.withValues(alpha: _alexSpeaking ? 0.28 : 0.12),
+                  ),
+                  child: DaskayMascotAvatar(presetIndex: 3, tintIndex: 2, frameStyle: 2, radius: 46, accent: widget.topColor),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(_alexSpeaking ? 'Alex is speaking...' : (widget.isRu ? 'Нажми микрофон и говори по-русски' : 'Tap mic & speak'), style: TextStyle(color: widget.topColor, fontSize: 12)),
+              if (_isVideoTest && _camOn) ...[
+                const SizedBox(height: 10),
+                DaskayGlassBox(
+                  accent: widget.topColor,
+                  radius: 16,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  child: Text(widget.isRu ? '◈ Твоя фронтальная камера активна' : '◈ Your front camera active', style: TextStyle(color: txt, fontSize: 11)),
+                ),
+              ],
+              const Spacer(),
+              DaskayGlassBox(
+                accent: widget.topColor,
+                isLight: widget.isLight,
+                child: Column(
+                  children: [
+                    Text(_subOrig, textAlign: TextAlign.center, style: TextStyle(color: txt.withValues(alpha: 0.7), fontSize: 12)),
+                    const SizedBox(height: 4),
+                    Text(_subTrans, textAlign: TextAlign.center, style: TextStyle(color: txt, fontWeight: FontWeight.bold, fontSize: 14)),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  IconButton(
+                    icon: Icon(_micMuted ? Icons.mic_off_rounded : Icons.mic_rounded, color: _micMuted ? Colors.redAccent : txt),
+                    onPressed: () => setState(() => _micMuted = !_micMuted),
+                  ),
+                  GestureDetector(
+                    onTap: _speakToAlexInCall,
+                    child: Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(shape: BoxShape.circle, color: widget.topColor),
+                      child: const Icon(Icons.record_voice_over_rounded, color: Colors.white, size: 26),
+                    ),
+                  ),
+                  if (_isVideoTest)
+                    IconButton(
+                      icon: Icon(_camOn ? Icons.videocam_rounded : Icons.videocam_off_rounded, color: txt),
+                      onPressed: () => setState(() => _camOn = !_camOn),
+                    ),
+                  GestureDetector(
+                    onTap: _endSoloTestCall,
+                    child: Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: const BoxDecoration(shape: BoxShape.circle, color: Colors.redAccent),
+                      child: const Icon(Icons.call_end_rounded, color: Colors.white, size: 22),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
-              BouncyButton(
-                color: widget.topColor,
-                radius: 22,
-                onTap: () {
-                  final code = widget.roomCode ?? 'DASKAY7';
-                  widget.onJoinRoom(code, !widget.isRu);
-                },
-                child: Row(
+            ],
+          ),
+        ),
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
+      children: [
+        Text(widget.isRu ? 'Звонки и Пати-комнаты ✦' : 'Calls & Party Rooms ✦', style: TextStyle(color: txt, fontSize: 20, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 10),
+        DaskayGlassBox(
+          accent: widget.topColor,
+          isLight: widget.isLight,
+          surfaceMaterial: widget.surfaceMaterial,
+          glow: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(widget.isRu ? 'Тест-звонок на одном телефоне (Alex • NY)' : 'Solo Test Call (Alex • NY)', style: TextStyle(color: txt, fontWeight: FontWeight.bold, fontSize: 14)),
+              const SizedBox(height: 4),
+              Text(widget.isRu ? 'Проверь живой голосовой и видео-перевод в одиночку без второго устройства' : 'Test live voice & video translation solo without a second phone', style: TextStyle(color: txt.withValues(alpha: 0.65), fontSize: 11)),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(backgroundColor: widget.topColor),
+                      icon: const Icon(Icons.call_rounded, size: 17),
+                      label: Text(widget.isRu ? 'Аудиозвонок' : 'Voice Call', style: const TextStyle(fontSize: 12)),
+                      onPressed: () => _startSoloTestCall(false),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(foregroundColor: txt, side: BorderSide(color: widget.topColor)),
+                      icon: const Icon(Icons.videocam_rounded, size: 17),
+                      label: Text(widget.isRu ? 'Видеозвонок' : 'Video Call', style: const TextStyle(fontSize: 12)),
+                      onPressed: () => _startSoloTestCall(true),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (widget.roomCode != null)
+          DaskayGlassBox(
+            accent: const Color(0xFF34D399),
+            isLight: widget.isLight,
+            surfaceMaterial: widget.surfaceMaterial,
+            child: Column(
+              children: [
+                Text('${widget.isRu ? "Активная комната:" : "Active Room:"} #${widget.roomCode}', style: TextStyle(color: txt, fontWeight: FontWeight.bold, fontSize: 16)),
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
+                  child: QrImageView(data: 'DASKAY:${widget.roomCode}', size: 120),
+                ),
+                const SizedBox(height: 8),
+                Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Text('✦ ', style: TextStyle(color: Colors.white, fontSize: 15)),
-                    Text(
-                      widget.roomCode == null
-                          ? (widget.isRu ? 'Присоединиться к пати-комнате' : 'Join Party Room')
-                          : (widget.isRu ? 'Вы в комнате #${widget.roomCode}' : 'In Room #${widget.roomCode}'),
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+                    TextButton.icon(
+                      icon: Icon(Icons.copy_rounded, color: widget.topColor, size: 17),
+                      label: Text(widget.isRu ? 'Скопировать код' : 'Copy Code', style: TextStyle(color: widget.topColor)),
+                      onPressed: () => Clipboard.setData(ClipboardData(text: widget.roomCode!)),
                     ),
-                  ],
-                ),
-              ),
-              if (widget.roomCode != null) ...[
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: FilledButton.icon(
-                        style: FilledButton.styleFrom(backgroundColor: Colors.white12),
-                        onPressed: () => _openCall(widget.roomCode!, false),
-                        icon: Icon(Icons.call_rounded, color: widget.topColor, size: 18),
-                        label: Text(widget.isRu ? 'Аудио пати' : 'Voice Party', style: const TextStyle(fontSize: 12)),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: FilledButton.icon(
-                        style: FilledButton.styleFrom(backgroundColor: Colors.white12),
-                        onPressed: () => _openCall(widget.roomCode!, true),
-                        icon: Icon(Icons.videocam_rounded, color: widget.topColor, size: 18),
-                        label: Text(widget.isRu ? 'Видео пати' : 'Video Party', style: const TextStyle(fontSize: 12)),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    IconButton(
-                      icon: const Icon(Icons.logout_rounded, color: Colors.redAccent),
+                    TextButton.icon(
+                      icon: const Icon(Icons.exit_to_app_rounded, color: Colors.redAccent, size: 17),
+                      label: Text(widget.isRu ? 'Выйти' : 'Leave', style: const TextStyle(color: Colors.redAccent)),
                       onPressed: widget.onLeaveRoom,
                     ),
                   ],
                 ),
               ],
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 14),
-        // Живой ряд участников пати-комнаты с короной хоста
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              '${widget.isRu ? "Участники пати" : "Party Members"} ($membersCount)',
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
             ),
-            TextButton(
-              onPressed: () {
-                final c = _genCode();
-                widget.onJoinRoom(c, !widget.isRu);
-              },
-              child: Text(widget.isRu ? '+ Своя комната' : '+ New Room', style: TextStyle(color: widget.topColor, fontSize: 12)),
-            ),
-          ],
-        ),
-        SizedBox(
-          height: 82,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            children: [
-              _memberCircle(
-                name: widget.ghostMode ? 'Ghost' : widget.myName,
-                preset: 0,
-                isHost: true,
-              ),
-              ...widget.roomMembers.where((m) => m['tag'] != widget.myTag).map(
-                    (m) => _memberCircle(
-                      name: m['name']?.toString() ?? 'Guest',
-                      preset: m['avatarPreset'] is int ? m['avatarPreset'] : 1,
-                      isHost: false,
-                    ),
-                  ),
-              GestureDetector(
-                onTap: () {
-                  final c = widget.roomCode ?? _genCode();
-                  if (widget.roomCode == null) widget.onJoinRoom(c, !widget.isRu);
-                  Share.share('Join Daskay Party Room #$c: https://t.me');
-                },
-                child: Padding(
-                  padding: const EdgeInsets.only(right: 12),
-                  child: Column(
-                    children: [
-                      Container(
-                        width: 52,
-                        height: 52,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: Colors.white.withValues(alpha: 0.08),
-                          border: Border.all(color: Colors.white24),
-                        ),
-                        child: const Icon(Icons.add_rounded, color: Colors.white),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(widget.isRu ? 'Ещё' : 'Invite', style: const TextStyle(color: Colors.white70, fontSize: 11)),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 12),
-        // Поиск по @username с проверкой собственного ника
-        DaskayGlassBox(
-          accent: widget.topColor,
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                widget.isRu ? 'Найти друга по @username' : 'Find Friend by @username',
-                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _searchTagCtrl,
-                      style: const TextStyle(color: Colors.white, fontSize: 13),
-                      decoration: InputDecoration(
-                        hintText: '@username',
-                        hintStyle: const TextStyle(color: Colors.white38),
-                        filled: true,
-                        fillColor: Colors.white.withValues(alpha: 0.06),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                      ),
-                      onSubmitted: (_) => _searchUser(),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton.filled(
-                    style: IconButton.styleFrom(backgroundColor: widget.topColor),
-                    icon: const Icon(Icons.search_rounded, color: Colors.white),
-                    onPressed: _searchUser,
-                  ),
-                ],
-              ),
-              if (_searching) const Padding(padding: EdgeInsets.only(top: 8), child: LinearProgressIndicator()),
-              if (_searchStatus.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    _searchStatus,
-                    style: TextStyle(color: _isSelfTag ? widget.topColor : Colors.white70, fontSize: 12, fontWeight: FontWeight.w600),
-                  ),
-                ),
-              if (_foundUser != null) ...[
-                const SizedBox(height: 10),
+          )
+        else
+          DaskayGlassBox(
+            accent: widget.topColor,
+            isLight: widget.isLight,
+            surfaceMaterial: widget.surfaceMaterial,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(widget.isRu ? 'Совместная комната с переводчиком' : 'Live Translator Room', style: TextStyle(color: txt, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
                 Row(
                   children: [
-                    DaskayMascotAvatar(
-                      presetIndex: _foundUser!.avatarPreset,
-                      tintIndex: _foundUser!.avatarTint,
-                      radius: 20,
-                      accent: widget.topColor,
-                    ),
-                    const SizedBox(width: 10),
+                    ChoiceChip(label: const Text('Я говорю RU'), selected: !_iAmEn, onSelected: (_) => setState(() => _iAmEn = false)),
+                    const SizedBox(width: 8),
+                    ChoiceChip(label: const Text('I speak EN'), selected: _iAmEn, onSelected: (_) => setState(() => _iAmEn = true)),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(backgroundColor: widget.topColor),
+                    onPressed: () {
+                      final code = _genCode();
+                      widget.onJoinRoom(code, _iAmEn);
+                      widget.onAddCall(CallRecord(roomCode: code, isVideo: false, date: 'Party Room', participants: 1));
+                    },
+                    child: Text(widget.isRu ? 'Создать комнату ✦' : 'Create Room ✦'),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${_foundUser!.name} (${_foundUser!.tag})',
-                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
-                          ),
-                          if (_foundUser!.pinnedTrackTitle.isNotEmpty)
-                            Text('♪ ${_foundUser!.pinnedTrackTitle}', style: TextStyle(color: widget.topColor, fontSize: 11)),
-                        ],
+                      child: TextField(
+                        controller: _codeCtrl,
+                        keyboardType: TextInputType.number,
+                        style: TextStyle(color: txt),
+                        decoration: InputDecoration(
+                          hintText: widget.isRu ? '6-значный код...' : '6-digit code...',
+                          hintStyle: TextStyle(color: txt.withValues(alpha: 0.4), fontSize: 12),
+                          isDense: true,
+                        ),
                       ),
                     ),
-                    IconButton(
-                      icon: Icon(Icons.send_rounded, color: widget.topColor),
-                      onPressed: () => _inviteUser(_foundUser!, false),
-                    ),
-                    IconButton(
-                      icon: Icon(Icons.videocam_rounded, color: widget.topColor),
-                      onPressed: () => _inviteUser(_foundUser!, true),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      style: FilledButton.styleFrom(backgroundColor: widget.topColor),
+                      onPressed: () {
+                        if (_codeCtrl.text.trim().length >= 4) {
+                          widget.onJoinRoom(_codeCtrl.text.trim(), _iAmEn);
+                        }
+                      },
+                      child: Text(widget.isRu ? 'Войти' : 'Join'),
                     ),
                   ],
                 ),
               ],
-            ],
+            ),
           ),
-        ),
-        const SizedBox(height: 12),
-        DaskayGlassBox(
-          accent: widget.topColor,
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _codeCtrl,
-                  style: const TextStyle(color: Colors.white, fontSize: 13),
-                  decoration: InputDecoration(
-                    hintText: widget.isRu ? 'Код комнаты...' : 'Room code...',
-                    hintStyle: const TextStyle(color: Colors.white38),
-                    filled: true,
-                    fillColor: Colors.white.withValues(alpha: 0.06),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              IconButton(
-                icon: Icon(Icons.qr_code_scanner_rounded, color: widget.topColor),
-                onPressed: () async {
-                  final scanned = await Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => InAppQrScanner(topColor: widget.topColor)),
-                  );
-                  if (scanned != null && scanned.isNotEmpty) {
-                    widget.onJoinRoom(scanned.trim(), !widget.isRu);
-                  }
-                },
-              ),
-              IconButton(
-                icon: Icon(Icons.qr_code_2_rounded, color: widget.topColor),
-                onPressed: () {
-                  showDialog(
-                    context: context,
-                    builder: (_) => Dialog(
-                      backgroundColor: Colors.white,
-                      child: Padding(
-                        padding: const EdgeInsets.all(20),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            QrImageView(data: activeCode, size: 190),
-                            const SizedBox(height: 8),
-                            Text('Room: $activeCode', style: const TextStyle(fontWeight: FontWeight.bold)),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-              FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: widget.topColor),
-                onPressed: () {
-                  if (_codeCtrl.text.trim().isNotEmpty) {
-                    widget.onJoinRoom(_codeCtrl.text.trim(), !widget.isRu);
-                  }
-                },
-                child: const Text('OK'),
-              ),
-            ],
-          ),
-        ),
       ],
-    );
-  }
-
-  Widget _metaChip(IconData icon, String label) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white12),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 13, color: widget.topColor),
-          const SizedBox(width: 4),
-          Text(label, style: const TextStyle(color: Colors.white70, fontSize: 11)),
-        ],
-      ),
-    );
-  }
-
-  Widget _memberCircle({required String name, required int preset, required bool isHost}) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 12),
-      child: Column(
-        children: [
-          DaskayMascotAvatar(
-            presetIndex: preset,
-            radius: 24,
-            accent: widget.topColor,
-            ghostMode: widget.ghostMode && isHost,
-          ),
-          const SizedBox(height: 4),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(name, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
-              if (isHost) ...[
-                const SizedBox(width: 3),
-                Icon(Icons.workspace_premium_rounded, size: 13, color: widget.topColor),
-              ],
-            ],
-          ),
-        ],
-      ),
     );
   }
 }
