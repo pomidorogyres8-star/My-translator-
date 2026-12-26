@@ -1,37 +1,58 @@
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'models.dart';
 import 'stickers_rewards.dart';
-import 'dialogs.dart';
+
+class _LessonItem {
+  final String en;
+  final String ru;
+  final int level; // 0=Beginner, 1=Intermediate, 2=Expert
+  const _LessonItem(this.en, this.ru, this.level);
+}
+
+const List<_LessonItem> _daskayCurriculum = [
+  _LessonItem('Hello! How are you?', 'Привет! Как дела?', 0),
+  _LessonItem('Thank you very much', 'Большое спасибо', 0),
+  _LessonItem('Where is the station?', 'Где находится вокзал?', 0),
+  _LessonItem('I would like a coffee', 'Я бы хотел кофе', 0),
+  _LessonItem('Nice to meet you', 'Приятно познакомиться', 0),
+  _LessonItem('Catch you later!', 'Увидимся позже!', 1),
+  _LessonItem('That sounds awesome to me', 'Для меня это звучит круто', 1),
+  _LessonItem('I am running a bit late', 'Я немного опаздываю', 1),
+  _LessonItem('Let us grab a bite', 'Давай перекусим', 1),
+  _LessonItem('No worries at all', 'Вообще не переживай', 1),
+  _LessonItem('To be on the same page', 'Быть на одной волне', 2),
+  _LessonItem('It is a piece of cake', 'Это проще простого', 2),
+  _LessonItem('Break a leg tonight!', 'Ни пуха ни пера сегодня!', 2),
+  _LessonItem('Hit the nail on the head', 'Попасть в самую точку', 2),
+  _LessonItem('Once in a blue moon', 'Раз в сто лет (очень редко)', 2),
+];
 
 class DictTab extends StatefulWidget {
   final Color topColor;
-  final double cornerRadius;
+  final bool isLight;
+  final int surfaceMaterial;
   final List<ChatMessage> favorites;
   final String notes;
   final int totalMessages;
   final int totalWords;
-  final int totalCalls;
-  final int streakDays;
   final bool isRu;
   final Function(String, bool) onSpeak;
   final Function(String) onRemoveFavorite;
-  final Function(String) onTogglePin;
   final Function(String) onSaveNotes;
 
   const DictTab({
     super.key,
     required this.topColor,
-    required this.cornerRadius,
+    this.isLight = false,
+    this.surfaceMaterial = 0,
     required this.favorites,
     required this.notes,
     required this.totalMessages,
     required this.totalWords,
-    required this.totalCalls,
-    required this.streakDays,
     required this.isRu,
     required this.onSpeak,
     required this.onRemoveFavorite,
-    required this.onTogglePin,
     required this.onSaveNotes,
   });
 
@@ -41,7 +62,14 @@ class DictTab extends StatefulWidget {
 
 class _DictTabState extends State<DictTab> {
   late TextEditingController _notesCtrl;
-  String _query = '';
+  bool _studyMode = false;
+  bool _targetIsEn = true; // true = учить Английский, false = Learn Russian
+  int _selectedLevel = 0; // 0=Начинающий, 1=Продвинутый, 2=Эксперт
+  int _stepCount = 0;
+  int _combo = 0;
+  int _currentIdx = 0;
+  final List<int> _spacedReviewQueue = [];
+  String _feedback = '';
 
   @override
   void initState() {
@@ -55,230 +83,222 @@ class _DictTabState extends State<DictTab> {
     super.dispose();
   }
 
-  void _openFlashcards() {
-    if (widget.favorites.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(widget.isRu
-              ? 'Добавьте фразы в словарь звёздочкой в чате'
-              : 'Star some phrases in chat first'),
-        ),
-      );
+  void _startCourse(bool learnEnglish) {
+    setState(() {
+      _studyMode = true;
+      _targetIsEn = learnEnglish;
+      _stepCount = 0;
+      _combo = 0;
+      _feedback = '';
+      _spacedReviewQueue.clear();
+      _pickNextCard();
+    });
+  }
+
+  void _pickNextCard() {
+    if (_spacedReviewQueue.isNotEmpty && _stepCount > 0 && _stepCount % 4 == 0) {
+      _currentIdx = _spacedReviewQueue.removeAt(0);
       return;
     }
-    int idx = 0;
-    bool showBack = false;
-    showDaskayGlassDialog(
-      context: context,
-      child: StatefulBuilder(
-        builder: (ctx, setLocal) {
-          final item = widget.favorites[idx % widget.favorites.length];
-          return Material(
-            color: Colors.transparent,
-            child: DaskayGlassBox(
-              accent: widget.topColor,
-              glow: true,
-              margin: const EdgeInsets.all(20),
-              padding: const EdgeInsets.all(22),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('FLASHCARDS ✦ ${idx + 1}/${widget.favorites.length}', style: TextStyle(color: widget.topColor, fontSize: 11, fontWeight: FontWeight.bold)),
-                      IconButton(
-                        icon: const Icon(Icons.close, color: Colors.white70),
-                        onPressed: () => Navigator.pop(ctx),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  GestureDetector(
-                    onTap: () => setLocal(() => showBack = !showBack),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 240),
-                      padding: const EdgeInsets.all(24),
-                      width: double.infinity,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.06),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: widget.topColor.withValues(alpha: 0.5)),
-                      ),
-                      child: Column(
-                        children: [
-                          Text(
-                            showBack ? item.trans : item.orig,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            widget.isRu ? 'Нажми на карточку, чтобы перевернуть' : 'Tap card to flip',
-                            style: const TextStyle(color: Colors.white38, fontSize: 11),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      IconButton.filled(
-                        style: IconButton.styleFrom(backgroundColor: Colors.white12),
-                        icon: Icon(Icons.volume_up_rounded, color: widget.topColor),
-                        onPressed: () => widget.onSpeak(item.trans, !item.isEn),
-                      ),
-                      FilledButton(
-                        style: FilledButton.styleFrom(backgroundColor: widget.topColor),
-                        onPressed: () => setLocal(() {
-                          idx++;
-                          showBack = false;
-                        }),
-                        child: Text(widget.isRu ? 'Следующая ✦' : 'Next ✦'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
+    final pool = <int>[];
+    for (int i = 0; i < _daskayCurriculum.length; i++) {
+      if (_daskayCurriculum[i].level == _selectedLevel) pool.add(i);
+    }
+    if (pool.isEmpty) pool.add(0);
+    _currentIdx = pool[Random().nextInt(pool.length)];
+  }
+  void _answerQuiz(String chosen) {
+    final item = _daskayCurriculum[_currentIdx];
+    final correct = _targetIsEn ? item.ru : item.en;
+    setState(() {
+      _stepCount++;
+      if (chosen == correct) {
+        _combo++;
+        _feedback = widget.isRu ? '✦ Верно! Серия x$_combo' : '✦ Correct! Combo x$_combo';
+        _spacedReviewQueue.add(_currentIdx);
+        if (_combo >= 4 && _selectedLevel < 2) {
+          _selectedLevel++;
+          _feedback = widget.isRu ? '✦ Уровень повышен! Стало сложнее' : '✦ Level up! Difficulty increased';
+        }
+      } else {
+        _combo = 0;
+        _feedback = '${widget.isRu ? "Правильно:" : "Correct:"} $correct';
+        _spacedReviewQueue.insert(0, _currentIdx);
+      }
+      _pickNextCard();
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final sorted = [...widget.favorites]..sort((a, b) => (b.pinned ? 1 : 0).compareTo(a.pinned ? 1 : 0));
-    final list = sorted
-        .where((m) => m.orig.toLowerCase().contains(_query.toLowerCase()) || m.trans.toLowerCase().contains(_query.toLowerCase()))
-        .toList();
+    final txt = widget.isLight ? const Color(0xFF11131C) : Colors.white;
+    final item = _daskayCurriculum[_currentIdx];
+    final promptText = _targetIsEn ? item.en : item.ru;
+    final correctAns = _targetIsEn ? item.ru : item.en;
+    final options = <String>[correctAns];
+    for (final other in _daskayCurriculum) {
+      final candidate = _targetIsEn ? other.ru : other.en;
+      if (!options.contains(candidate)) options.add(candidate);
+      if (options.length == 4) break;
+    }
+    options.shuffle(Random(_currentIdx + _stepCount));
+
+    final levels = widget.isRu ? ['Начинающий', 'Продвинутый', 'Эксперт'] : ['Beginner', 'Intermediate', 'Expert'];
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 100),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
       children: [
-        DaskayGlassBox(
-          accent: widget.topColor,
-          glow: true,
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _stat('${widget.streakDays}d ✦', widget.isRu ? 'Серия' : 'Streak'),
-                  _stat('${widget.totalWords}', widget.isRu ? 'Слов' : 'Words'),
-                  _stat('${widget.favorites.length}', widget.isRu ? 'Словарь' : 'Saved'),
-                  _stat('${widget.totalCalls}', widget.isRu ? 'Пати' : 'Calls'),
-                ],
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  style: FilledButton.styleFrom(backgroundColor: widget.topColor),
-                  onPressed: _openFlashcards,
-                  icon: const Icon(Icons.style_rounded, size: 18),
-                  label: Text(widget.isRu ? 'Тренировка карточек (Flashcards ✦)' : 'Practice Flashcards ✦'),
+        Text(widget.isRu ? 'Словарик и Обучение ✦' : 'Dictionary & Study ✦', style: TextStyle(color: txt, fontSize: 20, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: GestureDetector(
+                onTap: () => _startCourse(true),
+                child: DaskayGlassBox(
+                  accent: widget.topColor,
+                  isLight: widget.isLight,
+                  surfaceMaterial: widget.surfaceMaterial,
+                  glow: _studyMode && _targetIsEn,
+                  child: Center(
+                    child: Text(widget.isRu ? 'Изучить Английский ✦' : 'Study English ✦', style: TextStyle(color: txt, fontWeight: FontWeight.bold, fontSize: 12)),
+                  ),
                 ),
               ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          style: const TextStyle(color: Colors.white, fontSize: 13),
-          decoration: InputDecoration(
-            hintText: widget.isRu ? 'Поиск в словаре...' : 'Search dictionary...',
-            hintStyle: const TextStyle(color: Colors.white38),
-            prefixIcon: Icon(Icons.search_rounded, color: widget.topColor),
-            filled: true,
-            fillColor: Colors.white.withValues(alpha: 0.06),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
-          ),
-          onChanged: (v) => setState(() => _query = v),
-        ),
-        const SizedBox(height: 10),
-        if (list.isEmpty)
-          Padding(
-            padding: const EdgeInsets.all(24),
-            child: Center(
-              child: Text(
-                widget.isRu ? 'Нажми звёздочку на фразе в чате' : 'Tap star on a phrase in chat',
-                style: const TextStyle(color: Colors.white54),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: GestureDetector(
+                onTap: () => _startCourse(false),
+                child: DaskayGlassBox(
+                  accent: const Color(0xFF34D399),
+                  isLight: widget.isLight,
+                  surfaceMaterial: widget.surfaceMaterial,
+                  glow: _studyMode && !_targetIsEn,
+                  child: Center(
+                    child: Text('Learn Russian ✦', style: TextStyle(color: txt, fontWeight: FontWeight.bold, fontSize: 12)),
+                  ),
+                ),
               ),
             ),
-          )
-        else
-          ...list.map(
-            (m) => DaskayGlassBox(
-              accent: widget.topColor,
-              glow: m.pinned,
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(m.orig, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
-                        const SizedBox(height: 2),
-                        Text(m.trans, style: TextStyle(color: widget.topColor, fontSize: 13)),
-                      ],
+          ],
+        ),
+        if (_studyMode) ...[
+          const SizedBox(height: 12),
+          DaskayGlassBox(
+            accent: widget.topColor,
+            isLight: widget.isLight,
+            surfaceMaterial: widget.surfaceMaterial,
+            glow: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Wrap(
+                      spacing: 6,
+                      children: List.generate(3, (lvl) => ChoiceChip(
+                        label: Text(levels[lvl], style: const TextStyle(fontSize: 10)),
+                        selected: _selectedLevel == lvl,
+                        onSelected: (_) => setState(() {
+                          _selectedLevel = lvl;
+                          _pickNextCard();
+                        }),
+                      )),
+                    ),
+                    IconButton(
+                      icon: Icon(Icons.close_rounded, color: txt.withValues(alpha: 0.6), size: 18),
+                      onPressed: () => setState(() => _studyMode = false),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(child: Text(promptText, style: TextStyle(color: txt, fontSize: 18, fontWeight: FontWeight.bold))),
+                    IconButton(
+                      icon: Icon(Icons.volume_up_rounded, color: widget.topColor),
+                      onPressed: () => widget.onSpeak(promptText, _targetIsEn),
+                    ),
+                  ],
+                ),
+                if (_feedback.isNotEmpty) ...[
+                  Text(_feedback, style: TextStyle(color: widget.topColor, fontSize: 12, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 6),
+                ],
+                const SizedBox(height: 8),
+                ...options.map((opt) => Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: txt,
+                        side: BorderSide(color: widget.topColor.withValues(alpha: 0.35)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                      onPressed: () => _answerQuiz(opt),
+                      child: Text(opt, style: const TextStyle(fontSize: 13)),
                     ),
                   ),
-                  IconButton(
-                    icon: Icon(m.pinned ? Icons.push_pin_rounded : Icons.push_pin_outlined, color: widget.topColor, size: 19),
-                    onPressed: () => widget.onTogglePin(m.id),
-                  ),
-                  IconButton(
-                    icon: Icon(Icons.volume_up_rounded, color: widget.topColor, size: 19),
-                    onPressed: () => widget.onSpeak(m.trans, !m.isEn),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.delete_outline_rounded, color: Colors.white54, size: 19),
-                    onPressed: () => widget.onRemoveFavorite(m.id),
-                  ),
-                ],
-              ),
+                )),
+              ],
             ),
           ),
-        const SizedBox(height: 12),
+        ],
+        const SizedBox(height: 14),
         DaskayGlassBox(
           accent: widget.topColor,
-          padding: const EdgeInsets.all(14),
+          isLight: widget.isLight,
+          surfaceMaterial: widget.surfaceMaterial,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(widget.isRu ? 'Личные заметки' : 'Personal Notes', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
+              Text(widget.isRu ? 'Заметки и идеи ☆' : 'Notes & Ideas ☆', style: TextStyle(color: txt, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 6),
               TextField(
                 controller: _notesCtrl,
                 maxLines: 3,
-                style: const TextStyle(color: Colors.white, fontSize: 13),
+                autocorrect: true,
+                enableSuggestions: true,
+                style: TextStyle(color: txt, fontSize: 13),
                 decoration: InputDecoration(
-                  hintText: widget.isRu ? 'Запиши новые слова или идеи...' : 'Write new words or ideas...',
-                  hintStyle: const TextStyle(color: Colors.white38),
-                  filled: true,
-                  fillColor: Colors.white.withValues(alpha: 0.05),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+                  hintText: widget.isRu ? 'Запиши новые слова или мысли...' : 'Write new words or notes...',
+                  hintStyle: TextStyle(color: txt.withValues(alpha: 0.4), fontSize: 12),
+                  border: InputBorder.none,
                 ),
                 onChanged: widget.onSaveNotes,
               ),
             ],
           ),
         ),
+        const SizedBox(height: 14),
+        Text('${widget.isRu ? "Избранные переводы" : "Saved Translations"} (${widget.favorites.length})', style: TextStyle(color: txt, fontWeight: FontWeight.bold, fontSize: 14)),
+        const SizedBox(height: 8),
+        ...widget.favorites.map((m) => DaskayGlassBox(
+          accent: widget.topColor,
+          isLight: widget.isLight,
+          surfaceMaterial: widget.surfaceMaterial,
+          margin: const EdgeInsets.only(bottom: 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(m.orig, style: TextStyle(color: txt.withValues(alpha: 0.65), fontSize: 12)),
+                    Text(m.trans, style: TextStyle(color: txt, fontWeight: FontWeight.bold, fontSize: 14)),
+                  ],
+                ),
+              ),
+              IconButton(icon: Icon(Icons.volume_up_rounded, color: widget.topColor, size: 19), onPressed: () => widget.onSpeak(m.trans, !m.isEn)),
+              IconButton(icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent, size: 19), onPressed: () => widget.onRemoveFavorite(m.id)),
+            ],
+          ),
+        )),
       ],
     );
   }
-
-  Widget _stat(String val, String lbl) => Column(
-        children: [
-          Text(val, style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: widget.topColor)),
-          Text(lbl, style: const TextStyle(fontSize: 11, color: Colors.white60)),
-        ],
-      );
 }
+
