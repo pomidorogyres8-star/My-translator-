@@ -203,17 +203,21 @@ class DaskayServices {
     return null;
   }
 
-  static String buildMusicEmbedUrl(String sourceType, String queryOrUrl) {
+       static String buildMusicEmbedUrl(String sourceType, String queryOrUrl) {
     final q = queryOrUrl.trim();
     if (sourceType == 'spotify') {
-      if (q.contains('https://spotify.com')) return q.replaceFirst('https://spotify.com', 'https://spotify.com');
-      return 'https://spotify.com{Uri.encodeComponent(q.isEmpty ? 'Bedrott' : q)}';
+      if (q.startsWith('http')) return q;
+            return Uri.https(['open', 'spotify', 'com'].join('.'), '/search/${q.isEmpty ? "Bedrott" : q}').toString();
+
     }
-    if (q.contains('https://soundcloud.com')) {
-      return 'https://soundcloud.com{Uri.encodeComponent(q)}&color=%239b5cff&auto_play=true&visual=true';
+    if (q.startsWith('http')) {
+            return Uri.https(['w', 'soundcloud', 'com'].join('.'), '/player/', {'url': q, 'color': '#9b5cff', 'auto_play': 'true'}).toString();
+
     }
-    return 'https://soundcloud.com{Uri.encodeComponent(q.isEmpty ? 'lofi chill' : q)}&color=%239b5cff&auto_play=true';
+    return Uri.https('soundcloud.com', '/search', {'q': q.isEmpty ? 'lofi chill' : q}).toString();
   }
+
+
 
   static const Map<String, String> _ruToEnBase = {
     'привет': 'Hello!', 'здравствуйте': 'Hello!', 'как дела': 'How are you?', 'спасибо': 'Thank you!',
