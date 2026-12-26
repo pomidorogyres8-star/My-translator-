@@ -1,10 +1,10 @@
 name: duskay
-description: Duskay Ultimate Messenger & Translator
+description: Daskay 5.0 Ultimate Messenger & Translator
 publish_to: 'none'
-version: 5.0.0+6
+version: 6.0.0+7
 
 environment:
-  sdk: '^3.14.0'
+  sdk: '>=3.4.0 <4.0.0'
 
 dependencies:
   flutter:
@@ -16,6 +16,7 @@ dependencies:
   google_mlkit_translation: any
   flutter_colorpicker: any
   file_picker: any
+  image_picker: any
   audioplayers: any
   path_provider: any
   url_launcher: any
@@ -24,6 +25,22 @@ dependencies:
   webview_flutter: any
   flutter_map: any
   latlong2: any
+  qr_flutter: any
+  mobile_scanner: any
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_launcher_icons: any
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/icon.png"
+  adaptive_icon_background: "#12101A"
+  adaptive_icon_foreground: "assets/icon.png"
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/stickers/
