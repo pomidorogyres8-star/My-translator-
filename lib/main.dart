@@ -69,6 +69,7 @@ class _DaskaySplashScreenState extends State<DaskaySplashScreen> with SingleTick
       );
     });
   }
+
   @override
   void dispose() {
     _ctrl.dispose();
@@ -270,6 +271,7 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
     super.dispose();
   }
 
+
   Future<void> _loadState() async {
     final p = await SharedPreferences.getInstance();
     _registered = p.getBool('dask_registered') ?? false;
@@ -357,6 +359,7 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
     if (_biometricEnabled) _tryBiometricUnlock();
     if (_registered) _requestInitialPermissions();
   }
+
 
 
   Future<void> _requestInitialPermissions() async {
@@ -509,6 +512,7 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
       th.lastStreakDayKey = dayKey;
     }
   }
+
   Future<void> _sendMessage(String raw, {String msgType = 'text', String? extraPath, int? unlockAtMs}) async {
     final text = raw.trim();
     if (text.isEmpty && extraPath == null) return;
@@ -620,6 +624,7 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
       },
     );
   }
+
 
   @override
   Widget build(BuildContext context) {
@@ -786,6 +791,7 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
     );
   }
 
+
   Widget _buildTopMusicAndLiteRow(Color txt, Color accent, bool isLight) {
     return Transform.translate(
       offset: _widgetOffsets[1],
@@ -928,7 +934,6 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
       ),
     );
   }
-
   void _openTrackCommentsSheet(Color txt, Color accent) {
     final cCtrl = TextEditingController();
     showModalBottomSheet(
@@ -984,6 +989,7 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
       ),
     );
   }
+
   Widget _buildChatsActionStrip(Color txt, Color accent, bool isLight) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 2, 14, 6),
@@ -1289,7 +1295,6 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
       ),
     );
   }
-
   Widget _buildAnimatedMainBody(Color txt, Color accent, bool isLight, Color activeBg) {
     Widget page;
     if (_activeThreadId != null) {
@@ -1474,8 +1479,6 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
       child: KeyedSubtree(key: ValueKey('$_navIndex-$_activeThreadId'), child: page),
     );
   }
-
-
   Widget _buildChatsListWithStories(Color txt, Color accent, bool isLight) {
     return Column(
       children: [
@@ -1601,7 +1604,6 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
       ],
     );
   }
-
 
   void _openCreateStoryDialog(Color accent) {
     final capCtrl = TextEditingController();
@@ -1876,7 +1878,6 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
             },
           ),
         ),
-
         if (canPost)
           Transform.translate(
             offset: _widgetOffsets[0],
