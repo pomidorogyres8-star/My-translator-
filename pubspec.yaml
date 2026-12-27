@@ -1,42 +1,36 @@
 name: duskay
-description: Daskay Global — Adaptive Surface Messenger & Voice Translator
+description: Daskay Global v2.0 - Liquid Glass Messenger & Translator
 publish_to: 'none'
-version: 8.1.0+10
+version: 2.0.0+2
 
 environment:
-  sdk: '>=3.4.0 <4.0.0'
+  sdk: ^3.5.0
 
 dependencies:
   flutter:
     sdk: flutter
-  shared_preferences: any
-  speech_to_text: any
-  flutter_tts: any
-  http: any
-  google_mlkit_translation: any
-  google_mlkit_text_recognition: any
-  file_picker: any
-  image_picker: any
-  video_player: any
-  local_auth: any
-  audioplayers: any
-  path_provider: any
-  url_launcher: any
-  geolocator: any
-  share_plus: any
-  webview_flutter: any
-  flutter_map: any
-  latlong2: any
-  qr_flutter: any
-  mobile_scanner: any
-  flutter_contacts: any
-  google_sign_in: any
+  cupertino_icons: ^1.0.8
+  http: ^1.2.2
+  shared_preferences: ^2.3.2
+  flutter_tts: ^4.2.0
+  speech_to_text: ^7.0.0
+  image_picker: ^1.1.2
+  google_mlkit_text_recognition: ^0.14.0
+  path_provider: ^2.1.4
+  permission_handler: ^11.3.1
+  just_audio: ^0.9.40
+  crypto: ^3.0.5
+  local_auth: ^2.3.0
+  webview_flutter: ^4.9.0
+  url_launcher: ^6.3.1
+  google_sign_in: ^6.2.2
+  flutter_contacts: ^1.1.9+2
+  share_plus: ^10.1.2
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  flutter_lints: ^4.0.0
 
 flutter:
   uses-material-design: true
-  assets:
-    - assets/stickers/
