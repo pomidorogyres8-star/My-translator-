@@ -1,40 +1,3 @@
-import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
-import 'package:audioplayers/audioplayers.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_tts/flutter_tts.dart';
-import 'package:google_mlkit_translation/google_mlkit_translation.dart';
-import 'package:local_auth/local_auth.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:speech_to_text/speech_to_text.dart';
-import 'calls_tab.dart';
-import 'dict_tab.dart';
-import 'models.dart';
-import 'services.dart';
-import 'settings_tab.dart';
-import 'stickers_rewards.dart';
-import 'widgets_extra.dart';
-
-void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  runApp(const DaskayGlobalApp());
-}
-
-class DaskayGlobalApp extends StatelessWidget {
-  const DaskayGlobalApp({super.key});
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Daskay Global',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData.dark(useMaterial3: true),
-      home: const DaskayRootShell(),
-    );
-  }
-}
-
 class DaskayRootShell extends StatefulWidget {
   const DaskayRootShell({super.key});
   @override
@@ -42,314 +5,570 @@ class DaskayRootShell extends StatefulWidget {
 }
 
 class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderStateMixin {
-  bool _splashDone = false;
+  bool _loading = true;
   bool _registered = false;
-  bool _pinLocked = false;
-  bool _decoyMode = false;
-  bool _pinErrorFlash = false;
-  String _pinInput = '';
+  bool _locked = false;
 
-  int _navIndex = 0;
-  String? _activeThreadId;
-
-  Color _bgColor = const Color(0xFF0A0912);
-  Color _enBubbleColor = const Color(0xFF161426);
-  Color _ruBubbleColor = const Color(0xFF231D3D);
-  Color _topColor = const Color(0xFF9B6BFF);
-  Color _textColor = Colors.white;
-  bool _isLightTheme = false;
-  bool _circadianAuto = false;
-  int _surfaceMaterial = 0;
-  int _wallpaperStyle = 0;
-  double _cardRadius = 22.0;
-  double _borderWidth = 1.1;
-  double _glassOpacity = 0.08;
-  int _textStyleMode = 0;
-  double _fontSize = 15.0;
-  bool _highRefreshMode = true;
-  bool _ghostMode = false;
-  bool _simpleMode = false;
-  bool _layoutEditMode = false;
-  bool _isRu = true;
-  bool _isOriginCreator = false;
-  bool _aiAutoSpeak = true;
-  String _myName = 'Daskay User';
-  String _myTag = '@user';
+  String _myName = 'Daskay';
+  String _myTag = '@daskay';
   String _myBio = '';
-  String _myStatus = 'В сети';
   String _activeBadge = '';
   String? _avatarPath;
   String? _bannerPath;
   int _avatarPreset = 0;
   int _avatarTint = 0;
-  int _frameStyle = 0;
+  int _frameStyle = 2;
+  int _avatarAlign = 0;
+  bool _isOrigin = false;
+  bool _isRu = true;
+  bool _ghostMode = false;
   String _appPin = '';
   String _decoyPin = '';
   bool _biometricEnabled = false;
+
+  Color _bgColor = const Color(0xFF0A0912);
+  Color _enBubbleColor = const Color(0xFF161426);
+  Color _ruBubbleColor = const Color(0xFF231D3D);
+  Color _topColor = const Color(0xFF9B6BFF);
+  bool _circadianAuto = false;
+  int _surfaceMaterial = 0;
+  int _wallpaperStyle = 0;
+  int _transitionAnim = 0;
+  int _bubbleShape = 0;
+  double _cardRadius = 22.0;
+  double _borderWidth = 1.15;
+  double _glassOpacity = 0.08;
+  int _textStyleMode = 0;
+  double _fontSize = 14.5;
   double _speechRate = 0.52;
   bool _nightWhisper = false;
-  String _notes = '';
+  int _translationStyle = 0;
+
+  int _navIndex = 0; // 0: Чаты, 1: Словарь, 2: Бейджи, 3: Профиль, 4: Переводчик
+  String? _activeThreadId;
+  bool _simpleMode = false;
+  bool _plusBarOpen = false;
+  bool _showVault = false;
+  int _aiPersonaMode = 0;
   int _totalMessages = 0;
   int _totalWords = 0;
-  final List<String> _unlockedBadges = ['first_word'];
-  final List<DaskayThemePreset> _customThemes = [];
+  String _studyNotes = '';
+  List<String> _customStickers = [];
+  List<DaskayChatThread> _threads = [];
+  List<ChatMessage> _messages = [];
+  List<DaskayStory> _stories = [];
 
-  final List<DaskayChatThread> _threads = [];
-  final List<ChatMessage> _messages = [];
-  final List<CallRecord> _callHistory = [];
-  String? _roomCode;
-  bool _roomEnSide = false;
+  // Студия транспортировки элементов со стрелочным пультом
+  bool _layoutEditMode = false;
+  int _selectedWidgetSlot = 0; // 0: Панель ввода, 1: Верхняя музыка, 2: Нижний док
+  bool _dpadCollapsed = false;
+  final List<Offset> _widgetOffsets = [Offset.zero, Offset.zero, Offset.zero];
 
+  // Hi-Fi Плеер в стиле Lane + Эквалайзер + 8D/Slowed/Hardtek + Комментарии
   final AudioPlayer _musicPlayer = AudioPlayer();
+  bool _playerExpanded = false;
+  bool _isPlayingMusic = false;
+  DaskayTrack _currentTrack = DaskayServices.builtInStudioTracks.first;
+  List<DaskayTrack> _searchTracks = DaskayServices.builtInStudioTracks;
+  int _audioFxMode = 0; // 0: Original, 1: Slowed ☾, 2: Speed Up ⚡, 3: 8D Audio, 4: Hardtek
+  int _eqPreset = 0;
+  List<double> _eqBands = [0.0, 0.0, 0.0, 0.0, 0.0];
+  Timer? _audio8dTimer;
+  final List<TrackComment> _trackComments = [
+    const TrackComment(id: 'c1', trackId: 'amb_0', author: '@daskayglobal', timecode: '00:24', orig: 'Кристальный студийный саб-бас', trans: 'Crystal studio sub-bass'),
+  ];
+
+  // Активный видеозвонок / эфир поверх экрана
+  bool _inCall = false;
+  String _callPeerName = 'Test';
+  String _callPeerTag = '@sandbox';
+  bool _callWithVideo = true;
+  bool _callIsWorld = false;
+
   final FlutterTts _tts = FlutterTts();
   final SpeechToText _speech = SpeechToText();
-  final TextEditingController _inputCtrl = TextEditingController();
-  final TextEditingController _musicSearchCtrl = TextEditingController();
-
-  DaskayTrack _currentTrack = const DaskayTrack(id: 'amb_0', title: 'Silk Rain Ambient', artist: 'Daskay Sound', sourceType: 'ambient', streamUrl: '0');
-  List<DaskayTrack> _searchTracks = [];
-  bool _isPlayingMusic = false;
-  bool _playerExpanded = false;
   bool _isListening = false;
   bool _listenEn = false;
 
+  final TextEditingController _inputCtrl = TextEditingController();
+  final TextEditingController _musicSearchCtrl = TextEditingController();
+  final TextEditingController _pinVerifyCtrl = TextEditingController();
+
   late AnimationController _bgAnimCtrl;
   late AnimationController _shatterCtrl;
-  Offset _inputPadOffset = Offset.zero;
-  double _inputPadScale = 1.0;
 
   @override
   void initState() {
     super.initState();
-    _bgAnimCtrl = AnimationController(vsync: this, duration: const Duration(seconds: 12))..repeat();
-    _shatterCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 480));
-    _loadAll();
+    _bgAnimCtrl = AnimationController(vsync: this, duration: const Duration(seconds: 12))..repeat(reverse: true);
+    _shatterCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 780));
+    _loadState();
   }
 
   @override
   void dispose() {
     _bgAnimCtrl.dispose();
     _shatterCtrl.dispose();
+    _audio8dTimer?.cancel();
     _musicPlayer.dispose();
+    _tts.stop();
+    _speech.stop();
     _inputCtrl.dispose();
     _musicSearchCtrl.dispose();
+    _pinVerifyCtrl.dispose();
     super.dispose();
   }
+class DaskayRootShell extends StatefulWidget {
+  const DaskayRootShell({super.key});
+  @override
+  State<DaskayRootShell> createState() => _DaskayRootShellState();
+}
 
-  void _seedInitialThreads() {
-    if (_threads.isNotEmpty) return;
-    _threads.addAll([
-      DaskayChatThread(id: 'guide', title: 'Daskay Guide • Ознакомление', tag: '@guide', subtitle: 'Добро пожаловать в Daskay Global ✦', avatarPreset: 0, avatarTint: 0, frameStyle: 2, isPinned: true, isBot: true, botType: 'guide'),
-      DaskayChatThread(id: 'alter', title: 'Alter Daskay ✦', tag: '@alter', subtitle: 'Живой голосовой ИИ-помощник', avatarPreset: 6, avatarTint: 5, frameStyle: 3, isPinned: true, isBot: true, botType: 'alter'),
-      DaskayChatThread(id: 'saved', title: 'Избранное ☆', tag: '@saved', subtitle: 'Заметки, мысли и капсулы времени', avatarPreset: 3, avatarTint: 4, frameStyle: 1, isPinned: true),
-      DaskayChatThread(id: 'alex_ny', title: 'Alex (New York) • Тест', tag: '@alex_ny', subtitle: 'Собеседник для проверки перевода', avatarPreset: 2, avatarTint: 2, frameStyle: 1, isBot: true, botType: 'alex_ny'),
-      DaskayChatThread(id: 'mom', title: 'Мама ♡', tag: '@mom', subtitle: 'Личный чат', avatarPreset: 4, avatarTint: 3),
-      DaskayChatThread(id: 'friend', title: 'Друг ✦', tag: '@friend', subtitle: 'Личный чат', avatarPreset: 1, avatarTint: 1),
-    ]);
-    _messages.addAll([
-      ChatMessage(id: 'g1', chatId: 'guide', orig: 'Добро пожаловать в Daskay Global! Сверху крупная вкладка Переводчик ✦, рядом ваши Чаты, сверху — капсула музыки с полными треками.', trans: 'Welcome to Daskay Global! Smooth 120 FPS interface, top Translator ✦, Chats, and full-track music capsule.', isEn: false),
-      ChatMessage(id: 'g2', chatId: 'guide', orig: 'Нажмите ◈ Нарисовать текст в строке ввода, поговорите с Alter Daskay ✦ или проверьте звонок с Alex (New York) на одном телефоне!', trans: 'Try AirWrite canvas, chat with Alter Daskay ✦, or test a solo call with Alex (New York)!', isEn: false),
-    ]);
+class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderStateMixin {
+  bool _loading = true;
+  bool _registered = false;
+  bool _locked = false;
+
+  String _myName = 'Daskay';
+  String _myTag = '@daskay';
+  String _myBio = '';
+  String _activeBadge = '';
+  String? _avatarPath;
+  String? _bannerPath;
+  int _avatarPreset = 0;
+  int _avatarTint = 0;
+  int _frameStyle = 2;
+  int _avatarAlign = 0;
+  bool _isOrigin = false;
+  bool _isRu = true;
+  bool _ghostMode = false;
+  String _appPin = '';
+  String _decoyPin = '';
+  bool _biometricEnabled = false;
+
+  Color _bgColor = const Color(0xFF0A0912);
+  Color _enBubbleColor = const Color(0xFF161426);
+  Color _ruBubbleColor = const Color(0xFF231D3D);
+  Color _topColor = const Color(0xFF9B6BFF);
+  bool _circadianAuto = false;
+  int _surfaceMaterial = 0;
+  int _wallpaperStyle = 0;
+  int _transitionAnim = 0;
+  int _bubbleShape = 0;
+  double _cardRadius = 22.0;
+  double _borderWidth = 1.15;
+  double _glassOpacity = 0.08;
+  int _textStyleMode = 0;
+  double _fontSize = 14.5;
+  double _speechRate = 0.52;
+  bool _nightWhisper = false;
+  int _translationStyle = 0;
+
+  int _navIndex = 0; // 0: Чаты, 1: Словарь, 2: Бейджи, 3: Профиль, 4: Переводчик
+  String? _activeThreadId;
+  bool _simpleMode = false;
+  bool _plusBarOpen = false;
+  bool _showVault = false;
+  int _aiPersonaMode = 0;
+  int _totalMessages = 0;
+  int _totalWords = 0;
+  String _studyNotes = '';
+  List<String> _customStickers = [];
+  List<DaskayChatThread> _threads = [];
+  List<ChatMessage> _messages = [];
+  List<DaskayStory> _stories = [];
+
+  // Студия транспортировки элементов со стрелочным пультом
+  bool _layoutEditMode = false;
+  int _selectedWidgetSlot = 0; // 0: Панель ввода, 1: Верхняя музыка, 2: Нижний док
+  bool _dpadCollapsed = false;
+  final List<Offset> _widgetOffsets = [Offset.zero, Offset.zero, Offset.zero];
+
+  // Hi-Fi Плеер в стиле Lane + Эквалайзер + 8D/Slowed/Hardtek + Комментарии
+  final AudioPlayer _musicPlayer = AudioPlayer();
+  bool _playerExpanded = false;
+  bool _isPlayingMusic = false;
+  DaskayTrack _currentTrack = DaskayServices.builtInStudioTracks.first;
+  List<DaskayTrack> _searchTracks = DaskayServices.builtInStudioTracks;
+  int _audioFxMode = 0; // 0: Original, 1: Slowed ☾, 2: Speed Up ⚡, 3: 8D Audio, 4: Hardtek
+  int _eqPreset = 0;
+  List<double> _eqBands = [0.0, 0.0, 0.0, 0.0, 0.0];
+  Timer? _audio8dTimer;
+  final List<TrackComment> _trackComments = [
+    const TrackComment(id: 'c1', trackId: 'amb_0', author: '@daskayglobal', timecode: '00:24', orig: 'Кристальный студийный саб-бас', trans: 'Crystal studio sub-bass'),
+  ];
+
+  // Активный видеозвонок / эфир поверх экрана
+  bool _inCall = false;
+  String _callPeerName = 'Test';
+  String _callPeerTag = '@sandbox';
+  bool _callWithVideo = true;
+  bool _callIsWorld = false;
+
+  final FlutterTts _tts = FlutterTts();
+  final SpeechToText _speech = SpeechToText();
+  bool _isListening = false;
+  bool _listenEn = false;
+
+  final TextEditingController _inputCtrl = TextEditingController();
+  final TextEditingController _musicSearchCtrl = TextEditingController();
+  final TextEditingController _pinVerifyCtrl = TextEditingController();
+
+  late AnimationController _bgAnimCtrl;
+  late AnimationController _shatterCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _bgAnimCtrl = AnimationController(vsync: this, duration: const Duration(seconds: 12))..repeat(reverse: true);
+    _shatterCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 780));
+    _loadState();
   }
 
-  Future<void> _loadAll() async {
+  @override
+  void dispose() {
+    _bgAnimCtrl.dispose();
+    _shatterCtrl.dispose();
+    _audio8dTimer?.cancel();
+    _musicPlayer.dispose();
+    _tts.stop();
+    _speech.stop();
+    _inputCtrl.dispose();
+    _musicSearchCtrl.dispose();
+    _pinVerifyCtrl.dispose();
+    super.dispose();
+  }
+  Future<void> _loadState() async {
     final p = await SharedPreferences.getInstance();
-    setState(() {
-      _registered = p.getBool('dask_reg') ?? false;
-      _myName = p.getString('dask_name') ?? 'Daskay User';
-      _myTag = p.getString('dask_tag') ?? '@user';
-      _myBio = p.getString('dask_bio') ?? '';
-      _activeBadge = p.getString('dask_badge') ?? '';
-      _avatarPath = p.getString('dask_av_path');
-      _bannerPath = p.getString('dask_bn_path');
-      _avatarPreset = p.getInt('dask_av_preset') ?? 0;
-      _avatarTint = p.getInt('dask_av_tint') ?? 0;
-      _frameStyle = p.getInt('dask_frame') ?? 0;
-      _appPin = p.getString('dask_pin') ?? '';
-      _decoyPin = p.getString('dask_dpin') ?? '';
-      _biometricEnabled = p.getBool('dask_bio_auth') ?? false;
-      _isLightTheme = p.getBool('dask_light') ?? false;
-      _circadianAuto = p.getBool('dask_circadian') ?? false;
-      _surfaceMaterial = p.getInt('dask_material') ?? 0;
-      _wallpaperStyle = p.getInt('dask_wall') ?? 0;
-      _cardRadius = p.getDouble('dask_radius') ?? 22.0;
-      _borderWidth = p.getDouble('dask_bwidth') ?? 1.1;
-      _glassOpacity = p.getDouble('dask_gopacity') ?? 0.08;
-      _textStyleMode = p.getInt('dask_tstyle') ?? 0;
-      _ghostMode = p.getBool('dask_ghost') ?? false;
-      _isRu = p.getBool('dask_ru') ?? true;
-      _isOriginCreator = p.getBool('dask_origin') ?? false;
-      _speechRate = p.getDouble('dask_rate') ?? 0.52;
-      _nightWhisper = p.getBool('dask_whisper') ?? false;
-      _notes = p.getString('dask_notes') ?? '';
-      _totalMessages = p.getInt('dask_tmsg') ?? 0;
-      _totalWords = p.getInt('dask_twords') ?? 0;
-      final bgInt = p.getInt('dask_bg');
-      final topInt = p.getInt('dask_top');
-      if (bgInt != null) _bgColor = Color(bgInt);
-      if (topInt != null) _topColor = Color(topInt);
-      _textColor = _isLightTheme ? const Color(0xFF11131C) : Colors.white;
-      final thRaw = p.getString('dask_threads');
-      if (thRaw != null) {
-        _threads.clear();
-        for (final e in jsonDecode(thRaw)) {
-          _threads.add(DaskayChatThread.fromJson(Map<String, dynamic>.from(e)));
-        }
-      }
-      final msgRaw = p.getString('dask_msgs');
-      if (msgRaw != null) {
-        _messages.clear();
-        for (final e in jsonDecode(msgRaw)) {
-          _messages.add(ChatMessage.fromJson(Map<String, dynamic>.from(e)));
-        }
-      }
-      _seedInitialThreads();
-      if (_appPin.isNotEmpty) _pinLocked = true;
-    });
-    Future.delayed(const Duration(milliseconds: 1000), () {
-      if (mounted) setState(() => _splashDone = true);
-    });
-    if (_pinLocked && _biometricEnabled) {
-      try {
-        final ok = await LocalAuthentication().authenticate(localizedReason: 'Unlock Daskay');
-        if (ok && mounted) setState(() => _pinLocked = false);
-      } catch (_) {}
+    _registered = p.getBool('dask_registered') ?? false;
+    _myName = p.getString('my_name') ?? 'Daskay';
+    _myTag = p.getString('my_tag') ?? '@daskay';
+    _myBio = p.getString('my_bio') ?? '';
+    _activeBadge = p.getString('active_badge') ?? '';
+    _avatarPath = p.getString('avatar_path');
+    _bannerPath = p.getString('banner_path');
+    _avatarPreset = p.getInt('avatar_preset') ?? 0;
+    _avatarTint = p.getInt('avatar_tint') ?? 0;
+    _frameStyle = p.getInt('frame_style') ?? 2;
+    _avatarAlign = p.getInt('avatar_align') ?? 0;
+    _isOrigin = p.getBool('is_origin') ?? false;
+    _isRu = p.getBool('is_ru') ?? true;
+    _ghostMode = p.getBool('ghost_mode') ?? false;
+    _appPin = p.getString('app_pin') ?? '';
+    _decoyPin = p.getString('decoy_pin') ?? '';
+    _biometricEnabled = p.getBool('bio_auth') ?? false;
+
+    _bgColor = Color(p.getInt('bg_color') ?? 0xFF0A0912);
+    _enBubbleColor = Color(p.getInt('en_color') ?? 0xFF161426);
+    _ruBubbleColor = Color(p.getInt('ru_color') ?? 0xFF231D3D);
+    _topColor = Color(p.getInt('top_color') ?? 0xFF9B6BFF);
+    _circadianAuto = p.getBool('circadian_auto') ?? false;
+    _surfaceMaterial = p.getInt('surface_material') ?? 0;
+    _wallpaperStyle = p.getInt('wallpaper_style') ?? 0;
+    _transitionAnim = p.getInt('transition_anim') ?? 0;
+    _bubbleShape = p.getInt('bubble_shape') ?? 0;
+    _cardRadius = p.getDouble('card_radius') ?? 22.0;
+    _borderWidth = p.getDouble('border_width') ?? 1.15;
+    _glassOpacity = p.getDouble('glass_opacity') ?? 0.08;
+    _textStyleMode = p.getInt('text_style') ?? 0;
+    _fontSize = p.getDouble('font_size') ?? 14.5;
+    _speechRate = p.getDouble('speech_rate') ?? 0.52;
+    _nightWhisper = p.getBool('night_whisper') ?? false;
+    _translationStyle = p.getInt('tr_style') ?? 0;
+    _totalMessages = p.getInt('total_msgs') ?? 0;
+    _totalWords = p.getInt('total_words') ?? 0;
+    _studyNotes = p.getString('study_notes') ?? '';
+    _customStickers = p.getStringList('custom_stickers') ?? [];
+
+    final rawThreads = p.getString('dask_threads');
+    if (rawThreads != null) {
+      _threads = (jsonDecode(rawThreads) as List).map((e) => DaskayChatThread.fromJson(e)).toList();
     }
+    if (_threads.isEmpty) {
+      _threads = [
+        DaskayChatThread(id: 'guide', title: 'Daskay Guide • Гид', tag: '@guide', subtitle: 'Ознакомление с функциями', avatarPreset: 0, avatarTint: 0, frameStyle: 2, kind: 'bot', botType: 'guide', isPinned: true, streakDays: 1),
+        DaskayChatThread(id: 'alter', title: 'Alter Daskay ✦', tag: '@alter', subtitle: 'Умный ИИ-напарник (4 режима)', avatarPreset: 4, avatarTint: 1, frameStyle: 1, kind: 'bot', botType: 'alter', isPinned: true, streakDays: 1),
+        DaskayChatThread(id: 'saved', title: 'Избранное ☆', tag: '@saved', subtitle: 'Личное облако и капсулы времени', avatarPreset: 2, avatarTint: 2, frameStyle: 0, kind: 'direct', isPinned: true),
+        DaskayChatThread(id: 'sandbox', title: 'Тест • Sandbox ✦', tag: '@sandbox', subtitle: 'Проверка перевода в чате и звонке', avatarPreset: 6, avatarTint: 3, frameStyle: 1, kind: 'direct', streakDays: 3),
+      ];
+    }
+
+    final rawMsgs = p.getString('dask_messages');
+    if (rawMsgs != null) {
+      _messages = (jsonDecode(rawMsgs) as List).map((e) => ChatMessage.fromJson(e)).toList();
+    }
+    if (_messages.isEmpty) {
+      _messages = [
+        ChatMessage(id: 'g1', chatId: 'guide', orig: 'Добро пожаловать в Daskay Global v2.0! Здесь перевод работает везде: в чатах, голосовых, видеокружках, камере и звонках.', trans: 'Welcome to Daskay Global v2.0! Translation works everywhere: chats, voice, video notes, camera and calls.', isEn: false, senderTag: '@guide', senderName: 'Daskay Guide'),
+        ChatMessage(id: 's1', chatId: 'sandbox', orig: 'Hey! Try sending any message, voice note, sticker or start a video call right from the top bar.', trans: 'Привет! Попробуй отправить сообщение, голос, стикер или начать видеозвонок сверху.', isEn: true, senderTag: '@sandbox', senderName: 'Тест • Sandbox'),
+      ];
+    }
+
+    if (_stories.isEmpty) {
+      _stories = [
+        DaskayStory(
+          id: 'st_official',
+          authorName: 'Daskay',
+          authorTag: '@daskayglobal',
+          avatarPreset: 0,
+          avatarTint: 0,
+          captionOrig: 'Обновление v2.0: 3D Жидкое стекло, живые огоньки, Hi-Fi плеер Lane и Видеосвязь с переводом!',
+          captionTrans: 'Update v2.0: 3D Liquid Glass, live streaks, Lane Hi-Fi player & translated video calls!',
+          cardAccent: const Color(0xFF9B6BFF),
+          expiresAt: DateTime.now().add(const Duration(hours: 24)).millisecondsSinceEpoch,
+        ),
+      ];
+    }
+
+    _locked = _appPin.isNotEmpty || _biometricEnabled;
+    setState(() => _loading = false);
+    if (_biometricEnabled) _tryBiometricUnlock();
+    if (_registered) _requestInitialPermissions();
+  }
+
+  Future<void> _requestInitialPermissions() async {
+    await [Permission.microphone, Permission.camera, Permission.contacts].request();
+  }
+
+  Future<void> _tryBiometricUnlock() async {
+    try {
+      final auth = LocalAuthentication();
+      final ok = await auth.authenticate(localizedReason: _isRu ? 'Вход в Daskay' : 'Unlock Daskay');
+      if (ok && mounted) setState(() => _locked = false);
+    } catch (_) {}
   }
 
   Future<void> _saveState() async {
     final p = await SharedPreferences.getInstance();
-    await p.setBool('dask_reg', _registered);
-    await p.setString('dask_name', _myName);
-    await p.setString('dask_tag', _myTag);
-    await p.setString('dask_bio', _myBio);
-    await p.setString('dask_badge', _activeBadge);
-    if (_avatarPath != null) await p.setString('dask_av_path', _avatarPath!);
-    if (_bannerPath != null) await p.setString('dask_bn_path', _bannerPath!);
-    await p.setInt('dask_av_preset', _avatarPreset);
-    await p.setInt('dask_av_tint', _avatarTint);
-    await p.setInt('dask_frame', _frameStyle);
-    await p.setString('dask_pin', _appPin);
-    await p.setBool('dask_light', _isLightTheme);
-    await p.setBool('dask_circadian', _circadianAuto);
-    await p.setInt('dask_material', _surfaceMaterial);
-    await p.setInt('dask_wall', _wallpaperStyle);
-    await p.setDouble('dask_radius', _cardRadius);
-    await p.setDouble('dask_bwidth', _borderWidth);
-    await p.setDouble('dask_gopacity', _glassOpacity);
-    await p.setInt('dask_tstyle', _textStyleMode);
-    await p.setBool('dask_ghost', _ghostMode);
-    await p.setBool('dask_ru', _isRu);
-    await p.setBool('dask_origin', _isOriginCreator);
-    await p.setInt('dask_bg', _bgColor.toARGB32());
-    await p.setInt('dask_top', _topColor.toARGB32());
-    await p.setString('dask_notes', _notes);
-    await p.setInt('dask_tmsg', _totalMessages);
-    await p.setInt('dask_twords', _totalWords);
+    await p.setBool('dask_registered', _registered);
+    await p.setString('my_name', _myName);
+    await p.setString('my_tag', _myTag);
+    await p.setString('my_bio', _myBio);
+    await p.setString('active_badge', _activeBadge);
+    if (_avatarPath != null) await p.setString('avatar_path', _avatarPath!);
+    if (_bannerPath != null) await p.setString('banner_path', _bannerPath!);
+    await p.setInt('avatar_preset', _avatarPreset);
+    await p.setInt('avatar_tint', _avatarTint);
+    await p.setInt('frame_style', _frameStyle);
+    await p.setInt('avatar_align', _avatarAlign);
+    await p.setBool('is_origin', _isOrigin);
+    await p.setBool('is_ru', _isRu);
+    await p.setBool('ghost_mode', _ghostMode);
+    await p.setString('app_pin', _appPin);
+    await p.setString('decoy_pin', _decoyPin);
+    await p.setBool('bio_auth', _biometricEnabled);
+    await p.setInt('bg_color', _bgColor.toARGB32());
+    await p.setInt('en_color', _enBubbleColor.toARGB32());
+    await p.setInt('ru_color', _ruBubbleColor.toARGB32());
+    await p.setInt('top_color', _topColor.toARGB32());
+    await p.setBool('circadian_auto', _circadianAuto);
+    await p.setInt('surface_material', _surfaceMaterial);
+    await p.setInt('wallpaper_style', _wallpaperStyle);
+    await p.setInt('transition_anim', _transitionAnim);
+    await p.setInt('bubble_shape', _bubbleShape);
+    await p.setDouble('card_radius', _cardRadius);
+    await p.setDouble('border_width', _borderWidth);
+    await p.setDouble('glass_opacity', _glassOpacity);
+    await p.setInt('text_style', _textStyleMode);
+    await p.setDouble('font_size', _fontSize);
+    await p.setDouble('speech_rate', _speechRate);
+    await p.setBool('night_whisper', _nightWhisper);
+    await p.setInt('tr_style', _translationStyle);
+    await p.setInt('total_msgs', _totalMessages);
+    await p.setInt('total_words', _totalWords);
+    await p.setString('study_notes', _studyNotes);
+    await p.setStringList('custom_stickers', _customStickers);
     await p.setString('dask_threads', jsonEncode(_threads.map((e) => e.toJson()).toList()));
-    await p.setString('dask_msgs', jsonEncode(_messages.map((e) => e.toJson()).toList()));
-  }
-  Future<void> _speakText(String text, bool isEn) async {
-    await _tts.setLanguage(isEn ? 'en-US' : 'ru-RU');
-    await _tts.setSpeechRate(_speechRate);
-    await _tts.setVolume(_nightWhisper ? 0.35 : 1.0);
-    await _tts.speak(text);
+    await p.setString('dask_messages', jsonEncode(_messages.map((e) => e.toJson()).toList()));
   }
 
-  Future<String> _translateAuto(String text, bool fromEn) async {
-    final sl = fromEn ? 'en' : 'ru';
-    final tl = fromEn ? 'ru' : 'en';
-    final cached = await DaskayServices.getCachedTranslation(text);
-    if (cached != null) return cached;
-    final g = await DaskayServices.translateGoogle(text, sl, tl);
-    if (g != null) return g;
-    final mm = await DaskayServices.translateMyMemory(text, sl, tl);
-    if (mm != null) return mm;
-    try {
-      final tr = OnDeviceTranslator(
-        sourceLanguage: fromEn ? TranslateLanguage.english : TranslateLanguage.russian,
-        targetLanguage: fromEn ? TranslateLanguage.russian : TranslateLanguage.english,
-      );
-      final out = await tr.translateText(text);
-      await tr.close();
-      return out;
-    } catch (_) {}
-    return DaskayServices.translateBuiltInOffline(text, fromEn) ?? text;
-  }
-
-  Future<void> _playTrack(DaskayTrack t) async {
+  Future<void> _playTrack(DaskayTrack tr) async {
     setState(() {
-      _currentTrack = t;
+      _currentTrack = tr;
       _isPlayingMusic = true;
     });
-    await _musicPlayer.stop();
-    if (t.sourceType == 'ambient') {
-      final path = await DaskayServices.generateAmbientWav(int.tryParse(t.streamUrl) ?? 0);
-      await _musicPlayer.setReleaseMode(ReleaseMode.loop);
-      await _musicPlayer.play(DeviceFileSource(path));
-    } else if (t.sourceType == 'audius') {
-      await _musicPlayer.setReleaseMode(ReleaseMode.release);
-      await _musicPlayer.play(UrlSource(t.streamUrl));
+    try {
+      await _musicPlayer.stop();
+      if (tr.sourceType == 'ambient') {
+        final path = await DaskayServices.generateAmbientWav(int.tryParse(tr.streamUrl) ?? 0);
+        await _musicPlayer.setFilePath(path);
+      } else {
+        await _musicPlayer.setUrl(tr.streamUrl);
+      }
+      await _musicPlayer.setLoopMode(LoopMode.one);
+      await _applyAudioFx(_audioFxMode);
+      await _musicPlayer.play();
+    } catch (_) {}
+  }
+
+  Future<void> _applyAudioFx(int mode) async {
+    _audio8dTimer?.cancel();
+    setState(() => _audioFxMode = mode);
+    try {
+      if (mode == 1) {
+        await _musicPlayer.setSpeed(0.84);
+        await _musicPlayer.setPitch(0.86);
+      } else if (mode == 2) {
+        await _musicPlayer.setSpeed(1.22);
+        await _musicPlayer.setPitch(1.18);
+      } else if (mode == 4) {
+        await _musicPlayer.setSpeed(1.08);
+        await _musicPlayer.setPitch(1.02);
+        setState(() => _eqBands = [11.0, 5.0, -4.0, 4.0, 9.5]);
+      } else {
+        await _musicPlayer.setSpeed(1.0);
+        await _musicPlayer.setPitch(1.0);
+      }
+      if (mode == 3) {
+        double phase = 0.0;
+        _audio8dTimer = Timer.periodic(const Duration(milliseconds: 90), (_) {
+          phase += 0.14;
+          final vol = 0.72 + 0.28 * sin(phase);
+          _musicPlayer.setVolume(vol.clamp(0.45, 1.0));
+        });
+      } else {
+        await _musicPlayer.setVolume(1.0);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _toggleMusicPlayPause() async {
+    HapticFeedback.selectionClick();
+    if (_isPlayingMusic) {
+      await _musicPlayer.pause();
+      setState(() => _isPlayingMusic = false);
+    } else {
+      if (_musicPlayer.audioSource == null) {
+        await _playTrack(_currentTrack);
+      } else {
+        await _musicPlayer.play();
+        setState(() => _isPlayingMusic = true);
+      }
     }
   }
 
-  Future<void> _sendMessage(String rawText, {String? customChatId, String msgType = 'text', String? extraPath, int? unlockAtMs}) async {
-    final text = rawText.trim();
+  Future<String> _translateAuto(String text, bool fromEn) async {
+    final cached = await DaskayServices.getCachedTranslation(text);
+    if (cached != null && cached.isNotEmpty) return cached;
+    final sl = fromEn ? 'en' : 'ru';
+    final tl = fromEn ? 'ru' : 'en';
+    final g = await DaskayServices.translateGoogle(text, sl, tl, style: _translationStyle);
+    if (g != null && g.isNotEmpty) return g;
+    final mm = await DaskayServices.translateMyMemory(text, sl, tl);
+    if (mm != null && mm.isNotEmpty) return mm;
+    return DaskayServices.translateBuiltInOffline(text, fromEn) ?? text;
+  }
+
+  Future<void> _speakText(String text, bool isEn) async {
+    await _tts.stop();
+    await _tts.setLanguage(isEn ? 'en-US' : 'ru-RU');
+    await _tts.setSpeechRate(_nightWhisper ? 0.42 : _speechRate);
+    await _tts.setVolume(_nightWhisper ? 0.45 : 1.0);
+    await _tts.speak(text);
+  }
+
+  void _bumpStreak(String chatId) {
+    final idx = _threads.indexWhere((t) => t.id == chatId);
+    if (idx == -1) return;
+    final now = DateTime.now();
+    final dayKey = now.year * 1000 + now.difference(DateTime(now.year, 1, 1)).inDays;
+    final th = _threads[idx];
+    if (th.lastStreakDayKey != dayKey) {
+      th.streakDays = (th.lastStreakDayKey == dayKey - 1 || th.streakDays == 0) ? th.streakDays + 1 : 1;
+      th.lastStreakDayKey = dayKey;
+    }
+  }
+
+  Future<void> _sendMessage(String raw, {String msgType = 'text', String? extraPath, int? unlockAtMs}) async {
+    final text = raw.trim();
     if (text.isEmpty && extraPath == null) return;
-    final targetChat = customChatId ?? (_navIndex == 0 ? 'translator' : (_activeThreadId ?? 'saved'));
+    if (text.isNotEmpty && DaskayServices.containsForbiddenHarmOrThreat(text)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(backgroundColor: Colors.redAccent, content: Text('Заблокировано правилами 16+. Экстренная помощь: 8-800-2000-122 / 112')),
+        );
+      }
+      return;
+    }
+
+    final targetChat = _navIndex == 4 ? 'translator' : (_activeThreadId ?? 'saved');
     final isEn = DaskayServices.detectIsEnglish(text);
-    final trans = text.isEmpty ? '' : await _translateAuto(text, isEn);
+    final trans = (text.isNotEmpty && msgType != 'sticker' && msgType != 'emoji_anim')
+        ? await _translateAuto(text, isEn)
+        : '';
 
     final msg = ChatMessage(
-      id: '${DateTime.now().millisecondsSinceEpoch}',
+      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      chatId: targetChat,
       orig: text,
       trans: trans,
       isEn: isEn,
       type: msgType,
       extra: extraPath,
-      chatId: targetChat,
       unlockAt: unlockAtMs,
       senderTag: _myTag,
       senderName: _myName,
-      textStyleMode: _textStyleMode,
     );
 
     setState(() {
       _messages.add(msg);
       _totalMessages++;
       _totalWords += text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
-      if (_totalMessages >= 5 && !_unlockedBadges.contains('first_word')) _unlockedBadges.add('first_word');
-      if (_totalWords >= 70 && !_unlockedBadges.contains('word_master_70')) _unlockedBadges.add('word_master_70');
-      if (_totalWords >= 300 && !_unlockedBadges.contains('celestial_architect')) _unlockedBadges.add('celestial_architect');
+      _bumpStreak(targetChat);
+      final tIdx = _threads.indexWhere((t) => t.id == targetChat);
+      if (tIdx != -1) {
+        _threads[tIdx].subtitle = text.isNotEmpty ? text : (msgType == 'sticker' ? 'Стикер' : 'Медиа');
+      }
     });
-    _saveState();
+    await _saveState();
 
-    if (targetChat == 'translator' && trans.isNotEmpty) {
+    if (_navIndex == 4 && trans.isNotEmpty) {
       await _speakText(trans, !isEn);
-    } else if (targetChat == 'alter') {
-      final hist = _messages.where((m) => m.chatId == 'alter').toList();
-      final reply = await DaskayServices.askAlterDaskayWithMemory(hist, text, _isRu);
-      final botMsg = ChatMessage(id: '${DateTime.now().millisecondsSinceEpoch}_ai', orig: reply, trans: '', isEn: false, chatId: 'alter', senderTag: '@alter', senderName: 'Alter Daskay ✦');
-      if (mounted) {
-        setState(() => _messages.add(botMsg));
-        _saveState();
-        if (_aiAutoSpeak) await _speakText(reply, DaskayServices.detectIsEnglish(reply));
-      }
-    } else if (targetChat == 'alex_ny') {
-      final enText = isEn ? text : trans;
-      final hist = _messages.where((m) => m.chatId == 'alex_ny').toList();
-      final alexEn = await DaskayServices.askAlexNewYorkBot(hist, enText);
-      final alexRu = await _translateAuto(alexEn, true);
-      final alexMsg = ChatMessage(id: '${DateTime.now().millisecondsSinceEpoch}_ax', orig: alexEn, trans: alexRu, isEn: true, chatId: 'alex_ny', senderTag: '@alex_ny', senderName: 'Alex (NY)');
-      if (mounted) {
-        setState(() => _messages.add(alexMsg));
-        _saveState();
-        await _speakText(alexEn, true);
-      }
+    } else if (targetChat == 'alter' && text.isNotEmpty) {
+      final reply = await DaskayServices.askAlterDaskayWithMemory(
+        _messages.where((m) => m.chatId == 'alter').toList(),
+        text,
+        _isRu,
+        personaMode: _aiPersonaMode,
+      );
+      if (!mounted) return;
+      setState(() {
+        _messages.add(ChatMessage(
+          id: '${DateTime.now().millisecondsSinceEpoch}_ai',
+          chatId: 'alter',
+          orig: reply,
+          trans: '',
+          isEn: !_isRu,
+          senderTag: '@alter',
+          senderName: 'Alter Daskay',
+        ));
+      });
+      await _saveState();
+    } else if (targetChat == 'sandbox' && text.isNotEmpty) {
+      final enInput = isEn ? text : trans;
+      final replyEn = await DaskayServices.askSandboxTestBot(
+        _messages.where((m) => m.chatId == 'sandbox').toList(),
+        enInput,
+      );
+      final replyRu = await _translateAuto(replyEn, true);
+      if (!mounted) return;
+      setState(() {
+        _messages.add(ChatMessage(
+          id: '${DateTime.now().millisecondsSinceEpoch}_sb',
+          chatId: 'sandbox',
+          orig: replyEn,
+          trans: replyRu,
+          isEn: true,
+          senderTag: '@sandbox',
+          senderName: 'Тест • Sandbox',
+        ));
+      });
+      await _saveState();
     }
   }
 
-  Future<void> _startVoiceInput(bool englishMic) async {
+  Future<void> _startVoiceInput(bool enMode) async {
+    HapticFeedback.selectionClick();
     if (_isListening) {
       await _speech.stop();
       setState(() => _isListening = false);
@@ -359,143 +578,37 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
     if (!ok) return;
     setState(() {
       _isListening = true;
-      _listenEn = englishMic;
+      _listenEn = enMode;
     });
     await _speech.listen(
-      localeId: englishMic ? 'en_US' : 'ru_RU',
+      localeId: enMode ? 'en_US' : 'ru_RU',
       pauseFor: const Duration(seconds: 3),
       onResult: (r) {
         if (r.finalResult) {
           setState(() => _isListening = false);
           if (r.recognizedWords.trim().isNotEmpty) {
-            _sendMessage(r.recognizedWords.trim());
+            _sendMessage(r.recognizedWords.trim(), msgType: 'voice');
           }
         }
       },
     );
   }
-  Future<void> _syncDeviceContacts() async {
-    final nameCtrl = TextEditingController();
-    final tagCtrl = TextEditingController();
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF141322),
-        title: Text(_isRu ? 'Новый чат / Контакт ✦' : 'New Chat / Contact ✦', style: const TextStyle(color: Colors.white, fontSize: 16)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(controller: nameCtrl, style: const TextStyle(color: Colors.white), decoration: InputDecoration(hintText: _isRu ? 'Имя друга' : 'Friend Name', hintStyle: const TextStyle(color: Colors.white38))),
-            const SizedBox(height: 8),
-            TextField(controller: tagCtrl, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(hintText: '@username', hintStyle: TextStyle(color: Colors.white38))),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(_isRu ? 'Отмена' : 'Cancel')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: _topColor),
-            onPressed: () {
-              final n = nameCtrl.text.trim();
-              if (n.isNotEmpty) {
-                setState(() {
-                  _threads.add(DaskayChatThread(
-                    id: 'c_${DateTime.now().millisecondsSinceEpoch}',
-                    title: n,
-                    tag: DaskayServices.cleanTag(tagCtrl.text.isEmpty ? n : tagCtrl.text),
-                    subtitle: _isRu ? 'Личный чат' : 'Direct chat',
-                    avatarPreset: n.length % 8,
-                    avatarTint: n.codeUnitAt(0) % 8,
-                  ));
-                });
-                _saveState();
-              }
-              Navigator.pop(ctx);
-            },
-            child: Text(_isRu ? 'Создать ✦' : 'Create ✦'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _triggerSimpleModeWithShatter() {
-    HapticFeedback.heavyImpact();
-    _shatterCtrl.forward(from: 0.0);
-    Future.delayed(const Duration(milliseconds: 160), () {
-      if (mounted) setState(() => _simpleMode = !_simpleMode);
-    });
-  }
-
-  void _onPinDigit(String d) {
-    setState(() {
-      _pinErrorFlash = false;
-      _pinInput += d;
-      if (_pinInput.length == 4) {
-        if (_pinInput == _appPin) {
-          _pinLocked = false;
-          _decoyMode = false;
-          _pinInput = '';
-        } else if (_decoyPin.isNotEmpty && _pinInput == _decoyPin) {
-          _pinLocked = false;
-          _decoyMode = true;
-          _pinInput = '';
-        } else {
-          HapticFeedback.heavyImpact();
-          _pinErrorFlash = true;
-          _pinInput = '';
-        }
-      }
-    });
-  }
-
-  TextStyle _styledText(Color col, double size, {FontWeight weight = FontWeight.normal}) {
-    if (_textStyleMode == 1) return TextStyle(color: col, fontSize: size, fontWeight: weight, letterSpacing: 1.1);
-    if (_textStyleMode == 2) return TextStyle(color: col, fontSize: size, fontWeight: weight, fontStyle: FontStyle.italic);
-    return TextStyle(color: col, fontSize: size, fontWeight: weight);
-  }
 
   @override
   Widget build(BuildContext context) {
-    final circadian = _circadianAuto ? DaskayServices.computeCircadianPalette(DateTime.now()) : [_bgColor, _topColor];
-    final activeBg = circadian[0];
-    final activeAccent = circadian[1];
-    final isLight = _circadianAuto ? activeBg.computeLuminance() > 0.45 : _isLightTheme;
-    final txt = isLight ? const Color(0xFF11131C) : Colors.white;
-
-    if (!_splashDone) {
-      return Scaffold(
-        backgroundColor: const Color(0xFF0A0912),
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('Daskay', style: TextStyle(color: activeAccent, fontSize: 36, fontWeight: FontWeight.bold, letterSpacing: 1.5)),
-              const SizedBox(height: 6),
-              const Text('GLOBAL VERSION', style: TextStyle(color: Colors.white54, fontSize: 11, letterSpacing: 3.5)),
-            ],
-          ),
-        ),
-      );
+    if (_loading) {
+      return const Scaffold(backgroundColor: Color(0xFF0A0912), body: Center(child: CircularProgressIndicator()));
     }
-
     if (!_registered) {
       return DaskayAuthScreen(
-        accent: activeAccent,
+        accent: _topColor,
         isRu: _isRu,
         onAuthenticated: ({
-          required name,
-          required tag,
-          required bio,
-          required pin,
-          required avatarPreset,
-          required avatarTint,
-          required isRuLang,
-          loadedBadge,
-          loadedTrack,
-          loadedOrigin = false,
+          required String name, required String tag, required String bio, required String pin,
+          required int avatarPreset, required int avatarTint, required bool isRuLang,
+          String? loadedBadge, String? loadedTrack, bool loadedOrigin = false,
         }) {
           setState(() {
-            _registered = true;
             _myName = name;
             _myTag = tag;
             _myBio = bio;
@@ -504,141 +617,719 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
             _avatarTint = avatarTint;
             _isRu = isRuLang;
             if (loadedBadge != null) _activeBadge = loadedBadge;
-            if (loadedOrigin) _isOriginCreator = true;
+            _isOrigin = loadedOrigin;
+            _registered = true;
           });
           _saveState();
+          _requestInitialPermissions();
         },
       );
     }
 
-    if (_pinLocked) {
+    final activeBg = _circadianAuto ? DaskayServices.computeCircadianPalette(DateTime.now())[0] : _bgColor;
+    final activeAccent = _circadianAuto ? DaskayServices.computeCircadianPalette(DateTime.now())[1] : _topColor;
+    final isLight = activeBg.computeLuminance() > 0.45;
+    final txt = isLight ? const Color(0xFF11131C) : Colors.white;
+
+    if (_locked) {
       return Scaffold(
         backgroundColor: activeBg,
         body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('Daskay Lock ✦', style: TextStyle(color: txt, fontSize: 22, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 18),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(4, (i) => AnimatedContainer(
-                  duration: const Duration(milliseconds: 220),
-                  margin: const EdgeInsets.symmetric(horizontal: 8),
-                  width: 16,
-                  height: 16,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: _pinErrorFlash ? Colors.redAccent : (i < _pinInput.length ? activeAccent : txt.withValues(alpha: 0.18)),
-                    boxShadow: _pinErrorFlash ? [const BoxShadow(color: Colors.redAccent, blurRadius: 12)] : [],
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: DaskayGlassBox(
+              accent: activeAccent,
+              isLight: isLight,
+              surfaceMaterial: _surfaceMaterial,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DaskayLiveSymbol(symbolType: 'crystal', color: activeAccent, size: 36),
+                  const SizedBox(height: 12),
+                  Text(_isRu ? 'Daskay Защищён' : 'Daskay Locked', style: TextStyle(color: txt, fontSize: 18, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _pinVerifyCtrl,
+                    obscureText: true,
+                    keyboardType: TextInputType.number,
+                    maxLength: 4,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: txt, fontSize: 22, letterSpacing: 8),
+                    decoration: const InputDecoration(hintText: '••••', border: InputBorder.none),
+                    onChanged: (v) {
+                      if (v == _appPin) {
+                        _pinVerifyCtrl.clear();
+                        setState(() => _locked = false);
+                      }
+                    },
                   ),
-                )),
+                  if (_biometricEnabled)
+                    DaskayButton(
+                      accent: activeAccent,
+                      onTap: _tryBiometricUnlock,
+                      child: Text(_isRu ? 'Войти по отпечатку / Face ID' : 'Unlock with Biometrics'),
+                    ),
+                ],
               ),
-              const SizedBox(height: 24),
-              Wrap(
-                spacing: 14,
-                runSpacing: 14,
-                alignment: WrapAlignment.center,
-                children: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].map((d) => SizedBox(
-                  width: 68,
-                  height: 54,
-                  child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(foregroundColor: txt, side: BorderSide(color: activeAccent.withValues(alpha: 0.35))),
-                    onPressed: () => _onPinDigit(d),
-                    child: Text(d, style: const TextStyle(fontSize: 20)),
-                  ),
-                )).toList(),
-              ),
-            ],
+            ),
           ),
         ),
       );
     }
-    final visibleThreads = _decoyMode
-        ? _threads.where((t) => t.id == 'guide' || t.id == 'saved').toList()
-        : ([..._threads]..sort((a, b) => (b.isPinned ? 1 : 0).compareTo(a.isPinned ? 1 : 0)));
 
-    Widget bodyView;
-    if (_simpleMode) {
-      bodyView = _buildSimpleZenView(txt, activeAccent, isLight);
-    } else if (_navIndex == 0) {
-      bodyView = _buildTranslatorView(txt, activeAccent, isLight);
-    } else if (_navIndex == 1) {
-      bodyView = _activeThreadId == null
-          ? _buildChatsListView(visibleThreads, txt, activeAccent, isLight)
-          : _buildSingleThreadView(_activeThreadId!, txt, activeAccent, isLight);
-    } else if (_navIndex == 2) {
-      bodyView = CallsTab(
-        topColor: activeAccent,
+    return PopScope(
+      canPop: !_inCall && _activeThreadId == null && _navIndex == 0 && !_playerExpanded && !_layoutEditMode,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        setState(() {
+          if (_inCall) {
+            _inCall = false;
+          } else if (_layoutEditMode) {
+            _layoutEditMode = false;
+          } else if (_playerExpanded) {
+            _playerExpanded = false;
+          } else if (_activeThreadId != null) {
+            _activeThreadId = null;
+            _plusBarOpen = false;
+          } else if (_navIndex != 0) {
+            _navIndex = 0;
+          }
+        });
+      },
+      child: Scaffold(
+        backgroundColor: activeBg,
+        body: Stack(
+          children: [
+            Positioned.fill(
+              child: AnimatedBuilder(
+                animation: _bgAnimCtrl,
+                builder: (ctx, _) => CustomPaint(
+                  painter: DaskayLivingBackgroundPainter(
+                    styleIndex: _wallpaperStyle,
+                    accent: activeAccent,
+                    isLight: isLight,
+                    phase: _bgAnimCtrl.value,
+                  ),
+                ),
+              ),
+            ),
+            SafeArea(
+              child: Column(
+                children: [
+                  if (_layoutEditMode) _buildLayoutEditorTopBanner(txt, activeAccent),
+                  if (_navIndex != 3) _buildTopMusicAndLiteRow(txt, activeAccent, isLight),
+                  if (_playerExpanded && _navIndex != 3) _buildExpandedLanePlayer(txt, activeAccent, isLight),
+                  if (_navIndex == 0 && _activeThreadId == null && !_inCall)
+                    _buildChatsActionStrip(txt, activeAccent, isLight),
+                  Expanded(
+                    child: _inCall
+                        ? DaskayCallOverlay(
+                            peerName: _callPeerName,
+                            peerTag: _callPeerTag,
+                            startWithVideo: _callWithVideo,
+                            isWorldStage: _callIsWorld,
+                            accent: activeAccent,
+                            isLight: isLight,
+                            surfaceMaterial: _surfaceMaterial,
+                            isRu: _isRu,
+                            onTranslate: _translateAuto,
+                            onSpeak: _speakText,
+                            onClose: () => setState(() => _inCall = false),
+                          )
+                        : _buildAnimatedMainBody(txt, activeAccent, isLight, activeBg),
+                  ),
+                ],
+              ),
+            ),
+            if (!_inCall) _buildSlidingLiquidBottomDock(txt, activeAccent, isLight),
+            if (_layoutEditMode) _buildCollapsibleDpad(txt, activeAccent, isLight),
+            Positioned.fill(
+              child: IgnorePointer(
+                child: AnimatedBuilder(
+                  animation: _shatterCtrl,
+                  builder: (ctx, _) => CustomPaint(
+                    painter: LiquidGlassShatterPainter(progress: _shatterCtrl.value, accent: activeAccent),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTopMusicAndLiteRow(Color txt, Color accent, bool isLight) {
+    return Transform.translate(
+      offset: _widgetOffsets[1],
+      child: GestureDetector(
+        onTap: _layoutEditMode ? () => setState(() => _selectedWidgetSlot = 1) : null,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 6, 14, 4),
+          child: Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: GestureDetector(
+                  onTap: () => setState(() => _playerExpanded = !_playerExpanded),
+                  child: DaskayGlassBox(
+                    accent: accent,
+                    isLight: isLight,
+                    surfaceMaterial: _surfaceMaterial,
+                    glow: _layoutEditMode && _selectedWidgetSlot == 1,
+                    radius: 20,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    child: Row(
+                      children: [
+                        GestureDetector(
+                          onTap: _toggleMusicPlayPause,
+                          child: Icon(_isPlayingMusic ? Icons.pause_circle_filled_rounded : Icons.play_circle_fill_rounded, color: accent, size: 22),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _currentTrack.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: txt, fontSize: 12, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(color: accent.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(8)),
+                          child: Text(_currentTrack.qualityLabel, style: TextStyle(color: accent, fontSize: 9, fontWeight: FontWeight.bold)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              DaskayButton(
+                accent: accent,
+                primary: _simpleMode,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                onTap: () {
+                  HapticFeedback.mediumImpact();
+                  _shatterCtrl.forward(from: 0.0);
+                  setState(() => _simpleMode = !_simpleMode);
+                },
+                child: Text(_simpleMode ? 'Full' : 'Lite', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildExpandedLanePlayer(Color txt, Color accent, bool isLight) {
+    final fxNames = ['Original', 'Slowed', 'Speed Up', '8D Audio', 'Hardtek'];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 2, 14, 6),
+      child: DaskayGlassBox(
+        accent: accent,
         isLight: isLight,
         surfaceMaterial: _surfaceMaterial,
-        roomCode: _roomCode,
-        iAmEnglishSide: _roomEnSide,
-        roomMembers: const [],
-        callHistory: _callHistory,
-        isRu: _isRu,
-        onJoinRoom: (code, en) => setState(() { _roomCode = code; _roomEnSide = en; }),
-        onLeaveRoom: () => setState(() => _roomCode = null),
-        onAddCall: (rec) => setState(() => _callHistory.insert(0, rec)),
-        onTranslate: _translateAuto,
-        onSpeak: _speakText,
-      );
-    } else if (_navIndex == 3) {
-      bodyView = DictTab(
-        topColor: activeAccent,
+        radius: 22,
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _musicSearchCtrl,
+                    style: TextStyle(color: txt, fontSize: 12),
+                    decoration: InputDecoration(
+                      hintText: _isRu ? 'Поиск треков Hi-Fi (Audius / Studio)...' : 'Search Hi-Fi tracks...',
+                      hintStyle: TextStyle(color: txt.withValues(alpha: 0.4), fontSize: 11),
+                      isDense: true,
+                      border: InputBorder.none,
+                    ),
+                    onSubmitted: (q) async {
+                      final res = await DaskayServices.searchFullTracksInApp(q);
+                      if (mounted) setState(() => _searchTracks = res);
+                    },
+                  ),
+                ),
+                IconButton(
+                  icon: Icon(Icons.comment_outlined, color: accent, size: 19),
+                  onPressed: () => _openTrackCommentsSheet(txt, accent),
+                ),
+              ],
+            ),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: List.generate(fxNames.length, (i) => Padding(
+                  padding: const EdgeInsets.only(right: 5),
+                  child: DaskayButton(
+                    accent: accent,
+                    primary: _audioFxMode == i,
+                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                    onTap: () => _applyAudioFx(i),
+                    child: Text(fxNames[i], style: const TextStyle(fontSize: 10)),
+                  ),
+                )),
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 36,
+              child: ListView.builder(
+                scrollDirection: Axis.horizontal,
+                itemCount: _searchTracks.length,
+                itemBuilder: (ctx, i) {
+                  final t = _searchTracks[i];
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: DaskayButton(
+                      accent: accent,
+                      primary: _currentTrack.id == t.id,
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      onTap: () => _playTrack(t),
+                      child: Text('${t.title} (${t.qualityLabel})', style: const TextStyle(fontSize: 10)),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openTrackCommentsSheet(Color txt, Color accent) {
+    final cCtrl = TextEditingController();
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF0E0D1B),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('${_isRu ? 'Эмоции к треку' : 'Track Comments'}: ${_currentTrack.title}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 150,
+                child: ListView(
+                  children: _trackComments.map((c) => Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text('${c.author} [${c.timecode}]: ${c.orig}', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                  )).toList(),
+                ),
+              ),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: cCtrl,
+                      style: const TextStyle(color: Colors.white, fontSize: 12),
+                      decoration: InputDecoration(hintText: _isRu ? 'Поделиться эмоцией...' : 'Share a vibe...', hintStyle: const TextStyle(color: Colors.white38)),
+                    ),
+                  ),
+                  DaskayButton(
+                    accent: accent,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    onTap: () async {
+                      if (cCtrl.text.trim().isEmpty) return;
+                      final orig = cCtrl.text.trim();
+                      final tr = await _translateAuto(orig, DaskayServices.detectIsEnglish(orig));
+                      setLocal(() {
+                        _trackComments.add(TrackComment(id: DateTime.now().toString(), trackId: _currentTrack.id, author: _myTag, timecode: '01:05', orig: orig, trans: tr));
+                      });
+                      cCtrl.clear();
+                    },
+                    child: const Text('OK', style: TextStyle(fontSize: 11)),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+  Widget _buildChatsActionStrip(Color txt, Color accent, bool isLight) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 2, 14, 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: GestureDetector(
+              onTap: () => setState(() => _navIndex = 4),
+              child: DaskayGlassBox(
+                accent: accent,
+                isLight: isLight,
+                surfaceMaterial: _surfaceMaterial,
+                radius: 18,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(_isRu ? 'Переводчик' : 'Translator', style: TextStyle(color: txt, fontSize: 12, fontWeight: FontWeight.bold)),
+                    Text(_isRu ? 'Translator' : 'Переводчик', style: TextStyle(color: txt.withValues(alpha: 0.45), fontSize: 9)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          GestureDetector(
+            onTap: () => _openUsernameSearchAndCreateSheet(txt, accent),
+            child: Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: accent.withValues(alpha: 0.18),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.45), width: 1.2),
+              ),
+              child: Icon(Icons.search_rounded, color: txt, size: 21),
+            ),
+          ),
+          const SizedBox(width: 8),
+          GestureDetector(
+            onTap: () => setState(() => _activeThreadId = 'alter'),
+            child: DaskayGlassBox(
+              accent: accent,
+              isLight: isLight,
+              surfaceMaterial: _surfaceMaterial,
+              glow: true,
+              radius: 18,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Row(
+                children: [
+                  DaskayLiveSymbol(symbolType: 'star', color: accent, size: 18),
+                  const SizedBox(width: 6),
+                  Text('AI', style: TextStyle(color: txt, fontSize: 12, fontWeight: FontWeight.bold)),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openUsernameSearchAndCreateSheet(Color txt, Color accent) {
+    final searchCtrl = TextEditingController();
+    DaskayUserCard? foundCard;
+    bool searched = false;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF0E0D1B),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => Padding(
+          padding: EdgeInsets.fromLTRB(16, 14, 16, MediaQuery.of(ctx).viewInsets.bottom + 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(_isRu ? 'Поиск строго по @username' : 'Search strictly by @username', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: searchCtrl,
+                      style: const TextStyle(color: Colors.white),
+                      decoration: const InputDecoration(hintText: '@username', hintStyle: TextStyle(color: Colors.white38)),
+                    ),
+                  ),
+                  DaskayButton(
+                    accent: accent,
+                    onTap: () async {
+                      final res = await DaskayServices.findUserByTag(searchCtrl.text);
+                      setLocal(() {
+                        foundCard = res;
+                        searched = true;
+                      });
+                    },
+                    child: Text(_isRu ? 'Найти' : 'Find', style: const TextStyle(fontSize: 12)),
+                  ),
+                ],
+              ),
+              if (searched) ...[
+                const SizedBox(height: 10),
+                if (foundCard != null)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: DaskayMascotAvatar(presetIndex: foundCard!.avatarPreset, tintIndex: foundCard!.avatarTint, frameStyle: foundCard!.frameStyle, radius: 20, accent: accent),
+                    title: Text(foundCard!.name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                    subtitle: Text(foundCard!.tag, style: TextStyle(color: accent, fontSize: 12)),
+                    trailing: DaskayButton(
+                      accent: accent,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                      onTap: () {
+                        final c = foundCard!;
+                        final id = 'chat_${c.tag}';
+                        if (!_threads.any((t) => t.id == id)) {
+                          _threads.add(DaskayChatThread(
+                            id: id,
+                            title: c.name,
+                            tag: c.tag,
+                            subtitle: c.bio,
+                            avatarPreset: c.avatarPreset,
+                            avatarTint: c.avatarTint,
+                            frameStyle: c.frameStyle,
+                            kind: c.isChannel ? 'channel' : 'direct',
+                            subscribersCount: c.isChannel ? 1420 : 1,
+                          ));
+                        }
+                        Navigator.pop(ctx);
+                        setState(() => _activeThreadId = id);
+                        _saveState();
+                      },
+                      child: Text(foundCard!.isChannel ? (_isRu ? 'Открыть канал' : 'Open Channel') : (_isRu ? 'Написать' : 'Chat'), style: const TextStyle(fontSize: 11)),
+                    ),
+                  )
+                else
+                  Text(_isRu ? 'Пользователь или канал не найден' : 'User or channel not found', style: const TextStyle(color: Colors.white54, fontSize: 12)),
+              ],
+              const Divider(color: Colors.white12, height: 22),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  DaskayButton(
+                    accent: accent,
+                    primary: false,
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _openCreateGroupOrChannelDialog(isChannel: false, accent: accent);
+                    },
+                    child: Text(_isRu ? '+ Создать группу' : '+ New Group', style: const TextStyle(fontSize: 12)),
+                  ),
+                  DaskayButton(
+                    accent: accent,
+                    primary: false,
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _openCreateGroupOrChannelDialog(isChannel: true, accent: accent);
+                    },
+                    child: Text(_isRu ? '+ Создать канал' : '+ New Channel', style: const TextStyle(fontSize: 12)),
+                  ),
+                  DaskayButton(
+                    accent: accent,
+                    primary: false,
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      setState(() {
+                        _callPeerName = _isRu ? 'Мировой эфир' : 'World Stage';
+                        _callPeerTag = '@world';
+                        _callWithVideo = false;
+                        _callIsWorld = true;
+                        _inCall = true;
+                      });
+                    },
+                    child: Text(_isRu ? 'Мировой эфир' : 'World Stage', style: const TextStyle(fontSize: 12)),
+                  ),
+                  DaskayButton(
+                    accent: accent,
+                    primary: false,
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _openPhoneContactsInviteSheet(accent);
+                    },
+                    child: Text(_isRu ? 'Контакты телефона' : 'Phone Contacts', style: const TextStyle(fontSize: 12)),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+  void _openCreateGroupOrChannelDialog({required bool isChannel, required Color accent}) {
+    final titleCtrl = TextEditingController();
+    final tagCtrl = TextEditingController();
+    final descCtrl = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF141322),
+        title: Text(isChannel ? (_isRu ? 'Новый авторский канал' : 'New Channel') : (_isRu ? 'Новая группа' : 'New Group'), style: const TextStyle(color: Colors.white, fontSize: 16)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: titleCtrl, style: const TextStyle(color: Colors.white), decoration: InputDecoration(labelText: _isRu ? 'Название' : 'Title')),
+            TextField(controller: tagCtrl, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: '@username')),
+            TextField(controller: descCtrl, maxLength: 120, style: const TextStyle(color: Colors.white), decoration: InputDecoration(labelText: _isRu ? 'Описание' : 'Description')),
+          ],
+        ),
+        actions: [
+          DaskayButton(
+            accent: accent,
+            onTap: () async {
+              final title = titleCtrl.text.trim().isEmpty ? (isChannel ? 'Мой канал' : 'Новая группа') : titleCtrl.text.trim();
+              final tag = DaskayServices.cleanTag(tagCtrl.text.trim().isEmpty ? 'channel_${Random().nextInt(999)}' : tagCtrl.text.trim());
+              final id = 'room_${DateTime.now().millisecondsSinceEpoch}';
+              final th = DaskayChatThread(
+                id: id,
+                title: title,
+                tag: tag,
+                subtitle: descCtrl.text.trim(),
+                kind: isChannel ? 'channel' : 'group',
+                ownerTag: _myTag,
+                avatarPreset: isChannel ? 1 : 3,
+                avatarTint: 2,
+                frameStyle: 2,
+              );
+              await DaskayServices.registerOrLoginUser(
+                card: DaskayUserCard(tag: tag, name: title, bio: descCtrl.text.trim(), isChannel: isChannel, frameStyle: 2),
+                secretKey: '',
+                visibleInSearch: true,
+              );
+              setState(() {
+                _threads.insert(0, th);
+                _activeThreadId = id;
+              });
+              await _saveState();
+              if (ctx.mounted) Navigator.pop(ctx);
+            },
+            child: Text(_isRu ? 'Создать' : 'Create'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openPhoneContactsInviteSheet(Color accent) async {
+    final perm = await FlutterContacts.permissions.request(PermissionType.read);
+    List<Contact> contacts = [];
+    if (perm == PermissionStatus.granted || perm == PermissionStatus.limited) {
+      contacts = await FlutterContacts.getAll(properties: {ContactProperty.phone});
+    }
+    if (!mounted) return;
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF0E0D1B),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(_isRu ? 'Контакты и Приглашение' : 'Contacts & Invite', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
+                DaskayButton(
+                  accent: accent,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  onTap: () => SharePlus.instance.share(ShareParams(text: 'Привет! Заходи в Daskay Global — мессенджер с живым переводом и Liquid Glass: https://t.me')),
+                  child: Text(_isRu ? 'Поделиться ссылкой' : 'Share Link', style: const TextStyle(fontSize: 11)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 220,
+              child: contacts.isEmpty
+                  ? Center(child: Text(_isRu ? 'Нажмите «Поделиться ссылкой», чтобы позвать друзей в Daskay!' : 'Tap Share Link to invite friends!', style: const TextStyle(color: Colors.white60, fontSize: 12)))
+                  : ListView.builder(
+                      itemCount: contacts.length,
+                      itemBuilder: (c, i) {
+                        final person = contacts[i];
+                        final name = person.displayName ?? 'Contact';
+                        return ListTile(
+                          title: Text(name, style: const TextStyle(color: Colors.white, fontSize: 13)),
+                          trailing: DaskayButton(
+                            accent: accent,
+                            primary: false,
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            onTap: () => SharePlus.instance.share(ShareParams(text: 'Привет, $name! Присоединяйся ко мне в Daskay Global: https://t.me')),
+                            child: Text(_isRu ? 'Пригласить' : 'Invite', style: const TextStyle(fontSize: 11)),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+  Widget _buildAnimatedMainBody(Color txt, Color accent, bool isLight, Color activeBg) {
+    Widget page;
+    if (_activeThreadId != null) {
+      page = _buildActiveChatView(txt, accent, isLight);
+    } else if (_navIndex == 0) {
+      page = _buildChatsListWithStories(txt, accent, isLight);
+    } else if (_navIndex == 1) {
+      page = DictTab(
+        topColor: accent,
         isLight: isLight,
         surfaceMaterial: _surfaceMaterial,
         favorites: _messages.where((m) => m.pinned).toList(),
-        notes: _notes,
+        notes: _studyNotes,
         totalMessages: _totalMessages,
         totalWords: _totalWords,
         isRu: _isRu,
         onSpeak: _speakText,
-        onRemoveFavorite: (id) => setState(() {
-          for (final m in _messages) { if (m.id == id) m.pinned = false; }
-        }),
-        onSaveNotes: (v) { _notes = v; _saveState(); },
+        onRemoveFavorite: (id) {
+          setState(() => _messages.firstWhere((m) => m.id == id).pinned = false);
+          _saveState();
+        },
+        onSaveNotes: (v) {
+          _studyNotes = v;
+          _saveState();
+        },
       );
-    } else if (_navIndex == 4) {
-      bodyView = RewardsTab(
-        topColor: activeAccent,
+    } else if (_navIndex == 2) {
+      page = RewardsTab(
+        topColor: accent,
         isLight: isLight,
         surfaceMaterial: _surfaceMaterial,
         totalMessages: _totalMessages,
         totalWords: _totalWords,
-        totalCalls: _callHistory.length,
+        totalCalls: 1,
         isRu: _isRu,
-        isOrigin: _isOriginCreator,
-        unlockedBadges: _unlockedBadges,
+        isOrigin: _isOrigin,
+        unlockedBadges: const ['first_word'],
         activeBadge: _activeBadge,
-        onSelectActiveBadge: (b) { setState(() => _activeBadge = b); _saveState(); },
+        onSelectActiveBadge: (b) {
+          setState(() => _activeBadge = b);
+          _saveState();
+        },
       );
-    } else {
-      bodyView = SettingsTab(
+    } else if (_navIndex == 3) {
+      page = SettingsTab(
         bgColor: activeBg,
         enBubbleColor: _enBubbleColor,
         ruBubbleColor: _ruBubbleColor,
-        topColor: activeAccent,
+        topColor: accent,
         textColor: txt,
         isLightTheme: isLight,
         circadianAuto: _circadianAuto,
         surfaceMaterial: _surfaceMaterial,
         wallpaperStyle: _wallpaperStyle,
+        transitionAnim: _transitionAnim,
+        bubbleShape: _bubbleShape,
+        avatarAlign: _avatarAlign,
         cardRadius: _cardRadius,
         borderWidth: _borderWidth,
         glassOpacity: _glassOpacity,
         textStyleMode: _textStyleMode,
         fontSize: _fontSize,
-        highRefreshMode: _highRefreshMode,
         ghostMode: _ghostMode,
-        simpleMode: _simpleMode,
-        layoutEditMode: _layoutEditMode,
         isRu: _isRu,
-        isOriginCreator: _isOriginCreator,
+        isOriginCreator: _isOrigin,
         myName: _myName,
         myTag: _myTag,
         myBio: _myBio,
-        myStatus: _myStatus,
         activeBadge: _activeBadge,
         avatarPath: _avatarPath,
         bannerPath: _bannerPath,
@@ -650,12 +1341,34 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
         biometricEnabled: _biometricEnabled,
         speechRate: _speechRate,
         nightWhisper: _nightWhisper,
-        customThemes: _customThemes,
-        onToggleLightDark: () { setState(() => _isLightTheme = !_isLightTheme); _saveState(); },
-        onToggleSimpleMode: _triggerSimpleModeWithShatter,
-        onToggleLayoutEdit: (v) => setState(() => _layoutEditMode = v),
-        onOriginUnlocked: (v) { setState(() { _isOriginCreator = v; _activeBadge = 'origin_creator'; }); _saveState(); },
-        onUpdate: ({bg, en, ru, top, txt, circadian, material, wall, radius, bWidth, gOpacity, tStyle, fSize, highFps, ghost, ruLang, name, tag, bio, status, badge, avPath, bnPath, avPreset, avTint, fStyle, pin, dPin, bioAuth, rate, whisper}) {
+        translationStyle: _translationStyle,
+        currentTrackTitle: _currentTrack.title,
+        isPlayingMusic: _isPlayingMusic,
+        onToggleMusic: _toggleMusicPlayPause,
+        onToggleLightDark: () {
+          setState(() {
+            _circadianAuto = false;
+            _bgColor = isLight ? const Color(0xFF0A0912) : const Color(0xFFF0F4F8);
+          });
+          _saveState();
+        },
+        onOpenLayoutStudio: () => setState(() {
+          _navIndex = 0;
+          _layoutEditMode = true;
+        }),
+        onOriginUnlocked: (v) {
+          setState(() => _isOrigin = v);
+          _saveState();
+        },
+        onUpdate: ({
+          Color? bg, Color? en, Color? ru, Color? top, bool? circadian,
+          int? material, int? wall, int? transAnim, int? bShape, int? avAlign,
+          double? radius, double? bWidth, double? gOpacity, int? tStyle, double? fSize,
+          bool? ghost, bool? ruLang, String? name, String? tag, String? bio,
+          String? badge, String? avPath, String? bnPath, int? avPreset, int? avTint,
+          int? fStyle, String? pin, String? dPin, bool? bioAuth, double? rate,
+          bool? whisper, int? trStyle,
+        }) {
           setState(() {
             if (bg != null) _bgColor = bg;
             if (en != null) _enBubbleColor = en;
@@ -664,564 +1377,764 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
             if (circadian != null) _circadianAuto = circadian;
             if (material != null) _surfaceMaterial = material;
             if (wall != null) _wallpaperStyle = wall;
+            if (transAnim != null) _transitionAnim = transAnim;
+            if (bShape != null) _bubbleShape = bShape;
+            if (avAlign != null) _avatarAlign = avAlign;
             if (radius != null) _cardRadius = radius;
             if (bWidth != null) _borderWidth = bWidth;
             if (gOpacity != null) _glassOpacity = gOpacity;
             if (tStyle != null) _textStyleMode = tStyle;
+            if (fSize != null) _fontSize = fSize;
             if (ghost != null) _ghostMode = ghost;
             if (ruLang != null) _isRu = ruLang;
             if (name != null) _myName = name;
             if (tag != null) _myTag = tag;
             if (bio != null) _myBio = bio;
             if (badge != null) _activeBadge = badge;
-            if (avPath != null) _avatarPath = avPath.isEmpty ? null : avPath;
+            if (avPath != null) _avatarPath = avPath;
             if (bnPath != null) _bannerPath = bnPath;
             if (avPreset != null) _avatarPreset = avPreset;
             if (avTint != null) _avatarTint = avTint;
             if (fStyle != null) _frameStyle = fStyle;
+            if (pin != null) _appPin = pin;
+            if (dPin != null) _decoyPin = dPin;
             if (bioAuth != null) _biometricEnabled = bioAuth;
             if (rate != null) _speechRate = rate;
             if (whisper != null) _nightWhisper = whisper;
+            if (trStyle != null) _translationStyle = trStyle;
           });
           _saveState();
         },
-        onSaveCustomTheme: _saveState,
-        onResetCustom: () { setState(() { _surfaceMaterial = 0; _wallpaperStyle = 0; _cardRadius = 22; _borderWidth = 1.1; _glassOpacity = 0.08; _textStyleMode = 0; }); _saveState(); },
-        onResetSettings: () { setState(() { _isLightTheme = false; _circadianAuto = false; _ghostMode = false; _speechRate = 0.52; }); _saveState(); },
-        onResetAll: () async { final p = await SharedPreferences.getInstance(); await p.clear(); setState(() => _registered = false); },
+        onResetAll: () async {
+          final p = await SharedPreferences.getInstance();
+          await p.clear();
+          setState(() => _registered = false);
+        },
       );
+    } else {
+      page = _buildActiveChatView(txt, accent, isLight, isDirectTranslator: true);
     }
 
-    return Scaffold(
-      backgroundColor: activeBg,
-      body: Stack(
-        children: [
-          RepaintBoundary(
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 340),
+      switchInCurve: Curves.easeOutCubic,
+      transitionBuilder: (child, anim) {
+        if (_transitionAnim == 1) {
+          return FadeTransition(opacity: anim, child: ScaleTransition(scale: Tween<double>(begin: 0.94, end: 1.0).animate(anim), child: child));
+        } else if (_transitionAnim == 2) {
+          return FadeTransition(
+            opacity: anim,
             child: AnimatedBuilder(
-              animation: _bgAnimCtrl,
-              builder: (ctx, child) => CustomPaint(
-                size: Size.infinite,
-                painter: DaskayLivingBackgroundPainter(styleIndex: _wallpaperStyle, accent: activeAccent, isLight: isLight, phase: _bgAnimCtrl.value),
+              animation: anim,
+              builder: (_, c) => Transform(
+                alignment: Alignment.center,
+                transform: Matrix4.identity()..setEntry(3, 2, 0.001)..rotateY((1.0 - anim.value) * 0.45),
+                child: c,
               ),
+              child: child,
             ),
-          ),
-          SafeArea(
-            child: Column(
+          );
+        } else if (_transitionAnim == 3) {
+          return FadeTransition(opacity: anim, child: child);
+        }
+        return FadeTransition(
+          opacity: anim,
+          child: SlideTransition(position: Tween<Offset>(begin: const Offset(0.06, 0), end: Offset.zero).animate(anim), child: child),
+        );
+      },
+      child: KeyedSubtree(key: ValueKey('$_navIndex-$_activeThreadId'), child: page),
+    );
+  }
+
+  Widget _buildChatsListWithStories(Color txt, Color accent, bool isLight) {
+    return Column(
+      children: [
+        if (!_simpleMode)
+          SizedBox(
+            height: 76,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
               children: [
-                if (!_simpleMode) _buildTopMusicAndHeader(txt, activeAccent, isLight),
-                if (_simpleMode)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                GestureDetector(
+                  onTap: () => _openCreateStoryDialog(accent),
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 12),
+                    child: Column(
                       children: [
-                        Text('Daskay Lite ◈', style: TextStyle(color: txt, fontWeight: FontWeight.bold, fontSize: 18)),
-                        FilledButton.tonal(
-                          onPressed: _triggerSimpleModeWithShatter,
-                          child: Text(_isRu ? 'Полный режим ✦' : 'Full Mode ✦', style: const TextStyle(fontSize: 11)),
+                        Container(
+                          width: 46,
+                          height: 46,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: accent.withValues(alpha: 0.2),
+                            border: Border.all(color: accent, width: 1.5),
+                          ),
+                          child: Icon(Icons.add_rounded, color: txt, size: 22),
                         ),
+                        const SizedBox(height: 3),
+                        Text(_isRu ? 'История' : 'Story', style: TextStyle(color: txt.withValues(alpha: 0.7), fontSize: 10)),
                       ],
                     ),
                   ),
-                Expanded(child: bodyView),
+                ),
+                ..._stories.map((st) => GestureDetector(
+                      onTap: () => _openStoryViewer(st, accent),
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: 12),
+                        child: Column(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(2),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(color: st.viewed ? Colors.white24 : accent, width: 2),
+                              ),
+                              child: DaskayMascotAvatar(presetIndex: st.avatarPreset, tintIndex: st.avatarTint, radius: 20, accent: accent),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(st.authorName, style: TextStyle(color: txt, fontSize: 10)),
+                          ],
+                        ),
+                      ),
+                    )),
               ],
             ),
           ),
-          if (!_simpleMode) _buildBottomDock(txt, activeAccent, isLight),
-          IgnorePointer(
-            child: AnimatedBuilder(
-              animation: _shatterCtrl,
-              builder: (ctx, child) => CustomPaint(
-                size: Size.infinite,
-                painter: LiquidGlassShatterPainter(progress: _shatterCtrl.value, accent: activeAccent),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-  Widget _buildTopMusicAndHeader(Color txt, Color accent, bool isLight) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
-      child: Column(
-        children: [
-          GestureDetector(
-            onTap: () => setState(() => _playerExpanded = !_playerExpanded),
-            child: DaskayGlassBox(
-              accent: accent,
-              isLight: isLight,
-              surfaceMaterial: _surfaceMaterial,
-              radius: 20,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              child: Column(
-                children: [
-                  Row(
+        Expanded(
+          child: ReorderableListView.builder(
+            padding: const EdgeInsets.fromLTRB(14, 4, 14, 106),
+            itemCount: _threads.length,
+            onReorder: (oldIndex, newIndex) {
+              setState(() {
+                if (newIndex > oldIndex) newIndex--;
+                final item = _threads.removeAt(oldIndex);
+                _threads.insert(newIndex, item);
+              });
+              _saveState();
+            },
+            itemBuilder: (ctx, i) {
+              final th = _threads[i];
+              return GestureDetector(
+                key: ValueKey(th.id),
+                onTap: () => setState(() => _activeThreadId = th.id),
+                child: DaskayGlassBox(
+                  accent: accent,
+                  isLight: isLight,
+                  surfaceMaterial: _surfaceMaterial,
+                  radius: _cardRadius,
+                  margin: const EdgeInsets.only(bottom: 9),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                  child: Row(
                     children: [
-                      Icon(Icons.music_note_rounded, color: accent, size: 18),
-                      const SizedBox(width: 8),
+                      DaskayMascotAvatar(
+                        presetIndex: th.avatarPreset,
+                        tintIndex: th.avatarTint,
+                        frameStyle: th.frameStyle,
+                        radius: 22,
+                        accent: accent,
+                      ),
+                      const SizedBox(width: 12),
                       Expanded(
-                        child: Text('${_currentTrack.title} • ${_currentTrack.artist}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: txt, fontSize: 12, fontWeight: FontWeight.w600)),
-                      ),
-                      GestureDetector(
-                        onTap: () async {
-                          if (_isPlayingMusic) {
-                            await _musicPlayer.pause();
-                            setState(() => _isPlayingMusic = false);
-                          } else {
-                            await _playTrack(_currentTrack);
-                          }
-                        },
-                        child: Icon(_isPlayingMusic ? Icons.pause_circle_filled_rounded : Icons.play_circle_fill_rounded, color: accent, size: 24),
-                      ),
-                      const SizedBox(width: 6),
-                      GestureDetector(
-                        onTap: _triggerSimpleModeWithShatter,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(color: accent.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(10)),
-                          child: Text('Lite ◈', style: TextStyle(color: txt, fontSize: 10, fontWeight: FontWeight.bold)),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(th.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: txt, fontWeight: FontWeight.bold, fontSize: 15)),
+                                ),
+                                if (th.streakDays > 0) ...[
+                                  const SizedBox(width: 6),
+                                  DaskayLiveSymbol(symbolType: 'flame', color: Colors.white, size: 15, badgeCount: '${th.streakDays}'),
+                                ],
+                              ],
+                            ),
+                            const SizedBox(height: 2),
+                            Text(th.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: txt.withValues(alpha: 0.58), fontSize: 12)),
+                          ],
                         ),
                       ),
+                      if (th.isChannel)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(color: accent.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(10)),
+                          child: Text(_isRu ? 'Канал' : 'Channel', style: TextStyle(color: accent, fontSize: 10, fontWeight: FontWeight.bold)),
+                        ),
                     ],
                   ),
-                  if (_playerExpanded) ...[
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _musicSearchCtrl,
-                            style: TextStyle(color: txt, fontSize: 12),
-                            decoration: InputDecoration(
-                              hintText: _isRu ? 'Найти полный трек без VPN...' : 'Search full track...',
-                              hintStyle: TextStyle(color: txt.withValues(alpha: 0.4), fontSize: 11),
-                              isDense: true,
-                            ),
-                            onSubmitted: (q) async {
-                              final list = await DaskayServices.searchFullTracksInApp(q);
-                              if (mounted) setState(() => _searchTracks = list);
-                            },
-                          ),
-                        ),
-                        IconButton(
-                          icon: Icon(Icons.search_rounded, color: accent, size: 20),
-                          onPressed: () async {
-                            final list = await DaskayServices.searchFullTracksInApp(_musicSearchCtrl.text);
-                            if (mounted) setState(() => _searchTracks = list);
-                          },
-                        ),
-                      ],
-                    ),
-                    Wrap(
-                      spacing: 6,
-                      children: [
-                        ActionChip(label: const Text('Яндекс ♪', style: TextStyle(fontSize: 10)), onPressed: () => openDaskBrowser(context, initialUrl: DaskayServices.buildWebMusicUrl('yandex', _musicSearchCtrl.text), accent: accent, isRu: _isRu)),
-                        ActionChip(label: const Text('VK ♪', style: TextStyle(fontSize: 10)), onPressed: () => openDaskBrowser(context, initialUrl: DaskayServices.buildWebMusicUrl('vk', _musicSearchCtrl.text), accent: accent, isRu: _isRu)),
-                        ActionChip(label: const Text('SoundCloud ♪', style: TextStyle(fontSize: 10)), onPressed: () => openDaskBrowser(context, initialUrl: DaskayServices.buildWebMusicUrl('soundcloud', _musicSearchCtrl.text), accent: accent, isRu: _isRu)),
-                      ],
-                    ),
-                    if (_searchTracks.isNotEmpty)
-                      SizedBox(
-                        height: 115,
-                        child: ListView.builder(
-                          itemCount: _searchTracks.length,
-                          itemBuilder: (ctx, i) {
-                            final t = _searchTracks[i];
-                            return ListTile(
-                              dense: true,
-                              title: Text(t.title, maxLines: 1, style: TextStyle(color: txt, fontSize: 12)),
-                              subtitle: Text(t.artist, style: TextStyle(color: txt.withValues(alpha: 0.55), fontSize: 10)),
-                              trailing: Icon(Icons.play_arrow_rounded, color: accent),
-                              onTap: () => _playTrack(t),
-                            );
-                          },
-                        ),
-                      ),
-                  ],
-                ],
-              ),
-            ),
+                ),
+              );
+            },
           ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(
-                flex: 3,
-                child: GestureDetector(
-                  onTap: () => setState(() { _navIndex = 0; _activeThreadId = null; }),
-                  child: DaskayGlassBox(
-                    accent: accent,
-                    isLight: isLight,
-                    surfaceMaterial: _surfaceMaterial,
-                    glow: _navIndex == 0,
-                    padding: const EdgeInsets.symmetric(vertical: 11),
-                    child: Center(
-                      child: Text(_isRu ? 'Переводчик ✦' : 'Translator ✦', style: TextStyle(color: txt, fontWeight: FontWeight.bold, fontSize: 14)),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                flex: 2,
-                child: GestureDetector(
-                  onTap: () => setState(() => _navIndex = 1),
-                  child: DaskayGlassBox(
-                    accent: accent,
-                    isLight: isLight,
-                    surfaceMaterial: _surfaceMaterial,
-                    glow: _navIndex == 1,
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    child: Center(
-                      child: Text(_isRu ? 'Чаты' : 'Chats', style: TextStyle(color: txt, fontWeight: FontWeight.w600, fontSize: 13)),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-  Widget _buildTranslatorView(Color txt, Color accent, bool isLight) {
-    final trMsgs = _messages.where((m) => m.chatId == 'translator').toList();
-    return Column(
-      children: [
-        Expanded(
-          child: trMsgs.isEmpty
-              ? Center(child: Text(_isRu ? 'Напиши или скажи фразу для живого перевода ✦' : 'Type or speak for live translation ✦', style: TextStyle(color: txt.withValues(alpha: 0.55), fontSize: 13)))
-              : ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                  itemCount: trMsgs.length,
-                  itemBuilder: (ctx, i) => _buildMessageBubble(trMsgs[i], txt, accent, isLight),
-                ),
         ),
-        _buildInputPad(txt, accent, isLight, showVoicePair: true),
-        const SizedBox(height: 84),
       ],
     );
   }
 
-  Widget _buildChatsListView(List<DaskayChatThread> threads, Color txt, Color accent, bool isLight) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+  void _openCreateStoryDialog(Color accent) {
+    final capCtrl = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF141322),
+        title: Text(_isRu ? 'Новая История (24ч)' : 'New Story (24h)', style: const TextStyle(color: Colors.white, fontSize: 16)),
+        content: TextField(
+          controller: capCtrl,
+          maxLength: 140,
+          style: const TextStyle(color: Colors.white),
+          decoration: InputDecoration(hintText: _isRu ? 'Что нового? Автоперевод сработает сам...' : 'What is new?', hintStyle: const TextStyle(color: Colors.white38)),
+        ),
+        actions: [
+          DaskayButton(
+            accent: accent,
+            onTap: () async {
+              final text = capCtrl.text.trim();
+              if (text.isEmpty) return;
+              final tr = await _translateAuto(text, DaskayServices.detectIsEnglish(text));
+              setState(() {
+                _stories.insert(
+                  0,
+                  DaskayStory(
+                    id: DateTime.now().toString(),
+                    authorName: _myName,
+                    authorTag: _myTag,
+                    avatarPreset: _avatarPreset,
+                    avatarTint: _avatarTint,
+                    captionOrig: text,
+                    captionTrans: tr,
+                    cardAccent: accent,
+                    expiresAt: DateTime.now().add(const Duration(hours: 24)).millisecondsSinceEpoch,
+                  ),
+                );
+              });
+              if (ctx.mounted) Navigator.pop(ctx);
+            },
+            child: Text(_isRu ? 'Опубликовать' : 'Publish'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openStoryViewer(DaskayStory st, Color accent) {
+    setState(() => st.viewed = true);
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF0E0D1B),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26), side: BorderSide(color: st.cardAccent, width: 1.5)),
+        title: Row(
           children: [
-            Text(_isRu ? 'Диалоги ✦' : 'Chats ✦', style: TextStyle(color: txt, fontSize: 18, fontWeight: FontWeight.bold)),
-            TextButton.icon(
-              icon: Icon(Icons.person_add_alt_1_rounded, color: accent, size: 16),
-              label: Text(_isRu ? 'Новый чат' : 'New Chat', style: TextStyle(color: accent, fontSize: 12)),
-              onPressed: _syncDeviceContacts,
-            ),
+            DaskayMascotAvatar(presetIndex: st.avatarPreset, tintIndex: st.avatarTint, radius: 18, accent: st.cardAccent),
+            const SizedBox(width: 10),
+            Text(st.authorName, style: const TextStyle(color: Colors.white, fontSize: 15)),
           ],
         ),
-        ...threads.map((t) => GestureDetector(
-          onTap: () => setState(() => _activeThreadId = t.id),
-          onLongPress: () => _showThreadActions(t, accent),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(st.captionOrig, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600)),
+            if (st.captionTrans.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(st.captionTrans, style: TextStyle(color: st.cardAccent, fontSize: 13)),
+            ],
+          ],
+        ),
+        actions: [
+          DaskayButton(
+            accent: st.cardAccent,
+            onTap: () => Navigator.pop(ctx),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+  Widget _buildActiveChatView(Color txt, Color accent, bool isLight, {bool isDirectTranslator = false}) {
+    final th = isDirectTranslator
+        ? DaskayChatThread(id: 'translator', title: _isRu ? 'Живой Переводчик' : 'Live Translator', tag: '@translator', subtitle: 'RU ↔ EN')
+        : _threads.firstWhere((t) => t.id == _activeThreadId, orElse: () => _threads.first);
+
+    final list = _messages.where((m) => m.chatId == th.id).toList();
+    final canPost = !th.isChannel || th.ownerTag == _myTag || th.ownerTag == null;
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 2, 14, 6),
           child: DaskayGlassBox(
             accent: accent,
             isLight: isLight,
             surfaceMaterial: _surfaceMaterial,
-            margin: const EdgeInsets.only(bottom: 8),
+            radius: 20,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
             child: Row(
               children: [
-                DaskayMascotAvatar(presetIndex: t.avatarPreset, tintIndex: t.avatarTint, frameStyle: t.frameStyle, radius: 22, accent: accent),
-                const SizedBox(width: 12),
+                IconButton(
+                  icon: Icon(Icons.arrow_back_ios_new_rounded, color: txt, size: 18),
+                  onPressed: () => setState(() {
+                    if (isDirectTranslator) {
+                      _navIndex = 0;
+                    } else {
+                      _activeThreadId = null;
+                      _plusBarOpen = false;
+                    }
+                  }),
+                ),
+                DaskayMascotAvatar(presetIndex: th.avatarPreset, tintIndex: th.avatarTint, frameStyle: th.frameStyle, radius: 18, accent: accent),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
                         children: [
-                          Expanded(child: Text(t.title, style: TextStyle(color: txt, fontWeight: FontWeight.bold, fontSize: 14))),
-                          if (t.isPinned) Icon(Icons.push_pin_rounded, color: accent, size: 14),
-                          if (t.isMuted) const Padding(padding: EdgeInsets.only(left: 4), child: Icon(Icons.volume_off_rounded, color: Colors.white38, size: 14)),
+                          Flexible(child: Text(th.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: txt, fontWeight: FontWeight.bold, fontSize: 14))),
+                          if (th.streakDays > 0) ...[
+                            const SizedBox(width: 5),
+                            DaskayLiveSymbol(symbolType: 'flame', color: Colors.white, size: 14, badgeCount: '${th.streakDays}'),
+                          ],
                         ],
                       ),
-                      Text(t.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: txt.withValues(alpha: 0.6), fontSize: 12)),
+                      Text(
+                        th.isChannel
+                            ? '${th.subscribersCount} ${_isRu ? 'подписчиков' : 'subscribers'}'
+                            : (_aiPersonaMode > 0 && th.id == 'alter'
+                                ? ['Напарник', 'Носитель EN', 'Репетитор', 'Креатор'][_aiPersonaMode]
+                                : th.tag),
+                        style: TextStyle(color: accent, fontSize: 11),
+                      ),
                     ],
                   ),
                 ),
+                if (th.id == 'alter')
+                  DaskayButton(
+                    accent: accent,
+                    primary: false,
+                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                    onTap: () => setState(() => _aiPersonaMode = (_aiPersonaMode + 1) % 4),
+                    child: Text(['Напарник', 'Носитель EN', 'Репетитор', 'Креатор'][_aiPersonaMode], style: const TextStyle(fontSize: 10)),
+                  )
+                else if (th.isChannel) ...[
+                  IconButton(
+                    icon: Icon(th.notificationsEnabled ? Icons.notifications_active_rounded : Icons.notifications_off_outlined, color: accent, size: 20),
+                    onPressed: () {
+                      setState(() => th.notificationsEnabled = !th.notificationsEnabled);
+                      _saveState();
+                    },
+                  ),
+                  DaskayButton(
+                    accent: accent,
+                    primary: !th.isSubscribed,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    onTap: () {
+                      setState(() {
+                        th.isSubscribed = !th.isSubscribed;
+                        th.subscribersCount += th.isSubscribed ? 1 : -1;
+                      });
+                      _saveState();
+                    },
+                    child: Text(th.isSubscribed ? (_isRu ? 'Вы подписаны' : 'Subscribed') : (_isRu ? 'Подписаться' : 'Subscribe'), style: const TextStyle(fontSize: 10)),
+                  ),
+                ] else if (!isDirectTranslator && th.id != 'guide' && th.id != 'saved') ...[
+                  IconButton(
+                    icon: Icon(Icons.call_rounded, color: txt, size: 20),
+                    onPressed: () => setState(() {
+                      _callPeerName = th.title;
+                      _callPeerTag = th.tag;
+                      _callWithVideo = false;
+                      _callIsWorld = false;
+                      _inCall = true;
+                    }),
+                  ),
+                  IconButton(
+                    icon: Icon(Icons.videocam_rounded, color: accent, size: 22),
+                    onPressed: () => setState(() {
+                      _callPeerName = th.title;
+                      _callPeerTag = th.tag;
+                      _callWithVideo = true;
+                      _callIsWorld = false;
+                      _inCall = true;
+                    }),
+                  ),
+                ],
               ],
             ),
           ),
-        )),
+        ),
+        Expanded(
+          child: ListView.builder(
+            padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
+            itemCount: list.length,
+            itemBuilder: (ctx, i) {
+              final m = list[i];
+              final isMe = m.senderTag == _myTag;
+              final bColor = isMe ? _ruBubbleColor : _enBubbleColor;
+              return Align(
+                alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
+                child: GestureDetector(
+                  onDoubleTap: () {
+                    setState(() => m.reaction = m.reaction == null ? 'heart' : null);
+                    _saveState();
+                  },
+                  onLongPress: () {
+                    setState(() => m.pinned = !m.pinned);
+                    _saveState();
+                  },
+                  child: Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    constraints: BoxConstraints(maxWidth: MediaQuery.of(ctx).size.width * 0.78),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: bColor.withValues(alpha: 0.88),
+                      borderRadius: BorderRadius.only(
+                        topLeft: Radius.circular(_bubbleShape == 2 ? 6 : 20),
+                        topRight: Radius.circular(_bubbleShape == 2 ? 6 : 20),
+                        bottomLeft: Radius.circular(isMe ? 20 : 4),
+                        bottomRight: Radius.circular(isMe ? 4 : 20),
+                      ),
+                      border: Border.all(color: accent.withValues(alpha: 0.35)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (m.type == 'sticker')
+                          DaskayStickerArt(stickerId: m.orig, size: 112)
+                        else if (m.type == 'emoji_anim')
+                          DaskayLiveSymbol(symbolType: m.orig, color: m.orig == 'flame' ? Colors.white : accent, size: 54)
+                        else ...[
+                          if (m.extra != null && File(m.extra!).existsSync())
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 6),
+                              child: ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.file(File(m.extra!), height: 150, fit: BoxFit.cover)),
+                            ),
+                          if (m.orig.isNotEmpty)
+                            Text(m.orig, style: TextStyle(color: txt, fontSize: _fontSize)),
+                          if (m.trans.isNotEmpty && m.trans != m.orig) ...[
+                            const SizedBox(height: 4),
+                            Text(m.trans, style: TextStyle(color: accent, fontSize: _fontSize - 1, fontWeight: FontWeight.w500)),
+                          ],
+                        ],
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (m.orig.isNotEmpty && m.type != 'sticker' && m.type != 'emoji_anim')
+                              GestureDetector(
+                                onTap: () => _speakText(m.trans.isNotEmpty ? m.trans : m.orig, m.trans.isNotEmpty ? !m.isEn : m.isEn),
+                                child: Padding(
+                                  padding: const EdgeInsets.only(top: 4, right: 8),
+                                  child: Icon(Icons.volume_up_rounded, color: accent, size: 16),
+                                ),
+                              ),
+                            if (m.reaction != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: DaskayLiveSymbol(symbolType: m.reaction!, color: Colors.white, size: 14),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        if (canPost)
+          Transform.translate(
+            offset: _widgetOffsets[0],
+            child: GestureDetector(
+              onTap: _layoutEditMode ? () => setState(() => _selectedWidgetSlot = 0) : null,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 0, 14, 86),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_plusBarOpen && !_simpleMode)
+                      DaskayGlassBox(
+                        accent: accent,
+                        isLight: isLight,
+                        surfaceMaterial: _surfaceMaterial,
+                        radius: 20,
+                        margin: const EdgeInsets.only(bottom: 6),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceAround,
+                          children: [
+                            _miniBarAction(Icons.document_scanner_rounded, _isRu ? 'Камера OCR' : 'Camera OCR', accent, () async {
+                              final f = await ImagePicker().pickImage(source: ImageSource.camera);
+                              if (f == null) return;
+                              final rec = TextRecognizer();
+                              final res = await rec.processImage(InputImage.fromFilePath(f.path));
+                              await rec.close();
+                              _sendMessage(res.text.trim(), msgType: 'image', extraPath: f.path);
+                            }),
+                            _miniBarAction(Icons.photo_library_rounded, _isRu ? 'Фото' : 'Photo', accent, () async {
+                              final f = await ImagePicker().pickImage(source: ImageSource.gallery);
+                              if (f != null) _sendMessage('', msgType: 'image', extraPath: f.path);
+                            }),
+                            _miniBarAction(Icons.videocam_rounded, _isRu ? 'Видеозвонок' : 'Video Call', accent, () {
+                              setState(() {
+                                _callPeerName = th.title;
+                                _callPeerTag = th.tag;
+                                _callWithVideo = true;
+                                _inCall = true;
+                              });
+                            }),
+                            _miniBarAction(Icons.music_note_rounded, _isRu ? 'Трек' : 'Track', accent, () {
+                              _sendMessage('Трек: ${_currentTrack.title} — ${_currentTrack.artist} (${_currentTrack.qualityLabel})');
+                            }),
+                          ],
+                        ),
+                      ),
+                    DaskayGlassBox(
+                      accent: accent,
+                      isLight: isLight,
+                      surfaceMaterial: _surfaceMaterial,
+                      glow: _layoutEditMode && _selectedWidgetSlot == 0,
+                      radius: 24,
+                      padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
+                      child: Column(
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: _inputCtrl,
+                                  style: TextStyle(color: txt, fontSize: 14),
+                                  decoration: InputDecoration(
+                                    hintText: _isRu ? 'Сообщение...' : 'Message...',
+                                    hintStyle: TextStyle(color: txt.withValues(alpha: 0.42)),
+                                    border: InputBorder.none,
+                                    isDense: true,
+                                  ),
+                                  onSubmitted: (v) {
+                                    _inputCtrl.clear();
+                                    _sendMessage(v);
+                                  },
+                                ),
+                              ),
+                              DaskayButton(
+                                accent: accent,
+                                padding: const EdgeInsets.all(9),
+                                radius: 16,
+                                onTap: () {
+                                  final v = _inputCtrl.text;
+                                  _inputCtrl.clear();
+                                  _sendMessage(v);
+                                },
+                                child: const Icon(Icons.arrow_upward_rounded, color: Colors.white, size: 18),
+                              ),
+                            ],
+                          ),
+                          if (!_simpleMode) ...[
+                            const SizedBox(height: 4),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                IconButton(
+                                  icon: Icon(_isListening ? Icons.stop_circle_rounded : Icons.mic_rounded, color: _isListening ? Colors.redAccent : accent, size: 21),
+                                  onPressed: () => _startVoiceInput(false),
+                                ),
+                                IconButton(
+                                  icon: Icon(Icons.auto_awesome_rounded, color: txt.withValues(alpha: 0.78), size: 20),
+                                  onPressed: () => openStickerStudioSheet(
+                                    context: context,
+                                    accent: accent,
+                                    isRu: _isRu,
+                                    customStickerPaths: _customStickers,
+                                    onAddCustomSticker: (path) {
+                                      setState(() => _customStickers.add(path));
+                                      _saveState();
+                                    },
+                                    onSelectItem: (payload, isLive) => _sendMessage(payload, msgType: isLive ? 'emoji_anim' : 'sticker'),
+                                  ),
+                                ),
+                                IconButton(
+                                  icon: Icon(Icons.gesture_rounded, color: txt.withValues(alpha: 0.78), size: 20),
+                                  onPressed: () => openHandwriteCanvasSheet(
+                                    context: context,
+                                    accent: accent,
+                                    isRu: _isRu,
+                                    onSendResult: (recText, path) => _sendMessage(recText, msgType: 'canvas', extraPath: path),
+                                  ),
+                                ),
+                                IconButton(
+                                  icon: Icon(_plusBarOpen ? Icons.close_rounded : Icons.add_circle_outline_rounded, color: accent, size: 22),
+                                  onPressed: () => setState(() => _plusBarOpen = !_plusBarOpen),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          )
+        else
+          const SizedBox(height: 86),
       ],
     );
   }
 
-  void _showThreadActions(DaskayChatThread t, Color accent) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: const Color(0xFF141322),
-      builder: (ctx) => Column(
+  Widget _miniBarAction(IconData icon, String label, Color accent, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: () {
+        setState(() => _plusBarOpen = false);
+        onTap();
+      },
+      child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          ListTile(
-            leading: Icon(Icons.push_pin_rounded, color: accent),
-            title: Text(t.isPinned ? 'Открепить чат' : 'Закрепить сверху', style: const TextStyle(color: Colors.white)),
-            onTap: () { Navigator.pop(ctx); setState(() => t.isPinned = !t.isPinned); _saveState(); },
-          ),
-          ListTile(
-            leading: const Icon(Icons.notifications_off_outlined, color: Colors.white70),
-            title: const Text('Без звука на 1 час', style: TextStyle(color: Colors.white)),
-            onTap: () { Navigator.pop(ctx); setState(() => t.mutedUntil = DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch); _saveState(); },
-          ),
-          ListTile(
-            leading: const Icon(Icons.volume_off_rounded, color: Colors.redAccent),
-            title: const Text('Выключить звук навсегда', style: TextStyle(color: Colors.white)),
-            onTap: () { Navigator.pop(ctx); setState(() => t.mutedUntil = t.isMuted ? 0 : -1); _saveState(); },
-          ),
+          Icon(icon, color: accent, size: 22),
+          const SizedBox(height: 3),
+          Text(label, style: const TextStyle(color: Colors.white70, fontSize: 10)),
         ],
       ),
     );
   }
 
-  Widget _buildSingleThreadView(String threadId, Color txt, Color accent, bool isLight) {
-    final thread = _threads.firstWhere((t) => t.id == threadId, orElse: () => _threads.first);
-    final list = _messages.where((m) => m.chatId == threadId).toList();
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Row(
-            children: [
-              IconButton(icon: Icon(Icons.arrow_back_ios_new_rounded, color: txt, size: 18), onPressed: () => setState(() => _activeThreadId = null)),
-              DaskayMascotAvatar(presetIndex: thread.avatarPreset, tintIndex: thread.avatarTint, frameStyle: thread.frameStyle, radius: 18, accent: accent),
-              const SizedBox(width: 8),
-              Expanded(child: Text(thread.title, style: TextStyle(color: txt, fontWeight: FontWeight.bold, fontSize: 15))),
-              if (thread.botType == 'alter')
-                IconButton(
-                  icon: Icon(_aiAutoSpeak ? Icons.volume_up_rounded : Icons.volume_off_rounded, color: accent, size: 20),
-                  onPressed: () => setState(() => _aiAutoSpeak = !_aiAutoSpeak),
-                ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: ListView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
-            itemCount: list.length,
-            itemBuilder: (ctx, i) => _buildMessageBubble(list[i], txt, accent, isLight),
-          ),
-        ),
-        _buildInputPad(txt, accent, isLight, showVoicePair: false),
-        const SizedBox(height: 84),
-      ],
-    );
-  }
+  Widget _buildSlidingLiquidBottomDock(Color txt, Color accent, bool isLight) {
+    final activeIdx = _navIndex == 4 ? 0 : _navIndex;
+    final alignX = -1.0 + (activeIdx / 3.0) * 2.0;
+    final icons = [Icons.chat_bubble_rounded, Icons.menu_book_rounded, Icons.auto_awesome_mosaic_rounded, Icons.person_rounded];
 
-  Widget _buildMessageBubble(ChatMessage m, Color txt, Color accent, bool isLight) {
-    final locked = m.unlockAt != null && m.unlockAt! > DateTime.now().millisecondsSinceEpoch;
-    return GestureDetector(
-      onDoubleTap: () => setState(() => m.reaction = m.reaction == '✦' ? '♡' : '✦'),
-      child: DaskayGlassBox(
-        accent: accent,
-        isLight: isLight,
-        surfaceMaterial: _surfaceMaterial,
-        radius: _cardRadius,
-        borderWidth: _borderWidth,
-        glassOpacity: _glassOpacity,
-        margin: const EdgeInsets.only(bottom: 8),
-        child: locked
-            ? Row(
-                children: [
-                  Icon(Icons.lock_clock_rounded, color: accent, size: 18),
-                  const SizedBox(width: 8),
-                  Text(_isRu ? 'Капсула времени • раскроется позже ☾' : 'Time Capsule • opens later ☾', style: TextStyle(color: txt.withValues(alpha: 0.7), fontSize: 12)),
-                ],
-              )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (m.extra != null && File(m.extra!).existsSync())
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.file(File(m.extra!), height: 110, fit: BoxFit.contain)),
-                    ),
-                  if (m.orig.isNotEmpty) Text(m.orig, style: _styledText(txt, _fontSize)),
-                  if (m.trans.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(m.trans, style: _styledText(accent, _fontSize, weight: FontWeight.w600)),
-                  ],
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      if (m.reaction != null) Text('${m.reaction} ', style: TextStyle(color: accent, fontSize: 13)),
-                      GestureDetector(
-                        onTap: () => _speakText(m.trans.isNotEmpty ? m.trans : m.orig, m.trans.isNotEmpty ? !m.isEn : m.isEn),
-                        child: Icon(Icons.volume_up_rounded, color: txt.withValues(alpha: 0.55), size: 16),
-                      ),
-                      const SizedBox(width: 10),
-                      GestureDetector(
-                        onTap: () { setState(() => m.pinned = !m.pinned); _saveState(); },
-                        child: Icon(m.pinned ? Icons.star_rounded : Icons.star_outline_rounded, color: m.pinned ? accent : txt.withValues(alpha: 0.45), size: 16),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-      ),
-    );
-  }
-
-  Widget _buildInputPad(Color txt, Color accent, bool isLight, {required bool showVoicePair}) {
-    Widget pad = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      child: DaskayGlassBox(
-        accent: accent,
-        isLight: isLight,
-        surfaceMaterial: _surfaceMaterial,
-        radius: 24,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                IconButton(
-                  icon: Icon(Icons.gesture_rounded, color: accent, size: 21),
-                  onPressed: () => openHandwriteCanvasSheet(
-                    context: context,
-                    accent: accent,
-                    isRu: _isRu,
-                    onSendResult: (rec, path) => _sendMessage(rec, msgType: 'canvas', extraPath: path),
-                  ),
-                ),
-                Expanded(
-                  child: TextField(
-                    controller: _inputCtrl,
-                    autocorrect: true,
-                    enableSuggestions: true,
-                    textCapitalization: TextCapitalization.sentences,
-                    style: TextStyle(color: txt, fontSize: 14),
-                    decoration: InputDecoration(
-                      hintText: _isRu ? 'Сообщение или перевод...' : 'Message or translate...',
-                      hintStyle: TextStyle(color: txt.withValues(alpha: 0.4), fontSize: 13),
-                      border: InputBorder.none,
-                      isDense: true,
-                    ),
-                    onSubmitted: (v) { _inputCtrl.clear(); _sendMessage(v); },
-                  ),
-                ),
-                GestureDetector(
-                  onTap: () {
-                    final v = _inputCtrl.text;
-                    _inputCtrl.clear();
-                    _sendMessage(v);
-                  },
-                  onLongPress: () {
-                    final v = _inputCtrl.text;
-                    _inputCtrl.clear();
-                    _sendMessage(v, unlockAtMs: DateTime.now().add(const Duration(minutes: 10)).millisecondsSinceEpoch);
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.all(9),
-                    decoration: BoxDecoration(shape: BoxShape.circle, color: accent),
-                    child: const Icon(Icons.arrow_upward_rounded, color: Colors.white, size: 18),
-                  ),
-                ),
-              ],
-            ),
-            if (showVoicePair) ...[
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(foregroundColor: txt, side: BorderSide(color: accent.withValues(alpha: 0.4))),
-                      icon: Icon(_isListening && !_listenEn ? Icons.stop_rounded : Icons.mic_rounded, color: accent, size: 17),
-                      label: const Text('Говорить RU', style: TextStyle(fontSize: 12)),
-                      onPressed: () => _startVoiceInput(false),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(foregroundColor: txt, side: BorderSide(color: accent.withValues(alpha: 0.4))),
-                      icon: Icon(_isListening && _listenEn ? Icons.stop_rounded : Icons.mic_rounded, color: accent, size: 17),
-                      label: const Text('Speak EN', style: TextStyle(fontSize: 12)),
-                      onPressed: () => _startVoiceInput(true),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-
-    if (_layoutEditMode) {
-      return Transform.translate(
-        offset: _inputPadOffset,
-        child: Transform.scale(
-          scale: _inputPadScale,
-          child: GestureDetector(
-            onPanUpdate: (d) => setState(() => _inputPadOffset += d.delta),
-            child: pad,
-          ),
-        ),
-      );
-    }
-    return pad;
-  }
-
-  Widget _buildSimpleZenView(Color txt, Color accent, bool isLight) {
-    final trMsgs = _messages.where((m) => m.chatId == 'translator').toList();
-    return Column(
-      children: [
-        Expanded(
-          child: ListView.builder(
-            padding: const EdgeInsets.all(16),
-            itemCount: trMsgs.length,
-            itemBuilder: (ctx, i) => _buildMessageBubble(trMsgs[i], txt, accent, isLight),
-          ),
-        ),
-        _buildInputPad(txt, accent, isLight, showVoicePair: true),
-        const SizedBox(height: 16),
-      ],
-    );
-  }
-
-  Widget _buildBottomDock(Color txt, Color accent, bool isLight) {
-    final items = [
-      (Icons.call_rounded, _isRu ? 'Пати' : 'Calls', 2),
-      (Icons.book_rounded, _isRu ? 'Словарь' : 'Study', 3),
-      (Icons.auto_awesome_rounded, _isRu ? 'Бейджи' : 'Badges', 4),
-      (Icons.person_rounded, _isRu ? 'Профиль' : 'Profile', 5),
-    ];
     return Positioned(
-      left: 16,
-      right: 16,
+      left: 18,
+      right: 18,
       bottom: 14,
+      child: Transform.translate(
+        offset: _widgetOffsets[2],
+        child: GestureDetector(
+          onTap: _layoutEditMode ? () => setState(() => _selectedWidgetSlot = 2) : null,
+          child: DaskayGlassBox(
+            accent: accent,
+            isLight: isLight,
+            surfaceMaterial: _surfaceMaterial,
+            glow: _layoutEditMode && _selectedWidgetSlot == 2,
+            radius: 30,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            child: SizedBox(
+              height: 44,
+              child: Stack(
+                children: [
+                  AnimatedAlign(
+                    alignment: Alignment(alignX, 0),
+                    duration: const Duration(milliseconds: 360),
+                    curve: Curves.easeOutBack,
+                    child: FractionallySizedBox(
+                      widthFactor: 0.25,
+                      child: Center(
+                        child: Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: accent.withValues(alpha: 0.26),
+                            border: Border.all(color: Colors.white.withValues(alpha: 0.65), width: 1.4),
+                            boxShadow: [BoxShadow(color: accent.withValues(alpha: 0.35), blurRadius: 12)],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Row(
+                    children: List.generate(4, (i) => Expanded(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          setState(() {
+                            _navIndex = i;
+                            _activeThreadId = null;
+                            _plusBarOpen = false;
+                          });
+                        },
+                        child: Center(
+                          child: Icon(icons[i], color: activeIdx == i ? Colors.white : txt.withValues(alpha: 0.55), size: 22),
+                        ),
+                      ),
+                    )),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLayoutEditorTopBanner(Color txt, Color accent) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(14, 4, 14, 2),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(color: accent.withValues(alpha: 0.25), borderRadius: BorderRadius.circular(16), border: Border.all(color: accent)),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          DaskayButton(accent: Colors.redAccent, padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), onTap: () => setState(() => _layoutEditMode = false), child: Text(_isRu ? 'Отменить' : 'Cancel', style: const TextStyle(fontSize: 11))),
+          DaskayButton(
+            accent: accent,
+            primary: false,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            onTap: () => setState(() {
+              _widgetOffsets[0] = Offset.zero;
+              _widgetOffsets[1] = Offset.zero;
+              _widgetOffsets[2] = Offset.zero;
+            }),
+            child: Text(_isRu ? 'Сброс' : 'Reset', style: const TextStyle(fontSize: 11)),
+          ),
+          DaskayButton(accent: accent, padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), onTap: () => setState(() => _layoutEditMode = false), child: Text(_isRu ? 'Подтвердить' : 'Confirm', style: const TextStyle(fontSize: 11))),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCollapsibleDpad(Color txt, Color accent, bool isLight) {
+    void nudge(double dx, double dy) {
+      HapticFeedback.selectionClick();
+      setState(() => _widgetOffsets[_selectedWidgetSlot] += Offset(dx, dy));
+    }
+
+    return Positioned(
+      right: 16,
+      bottom: 92,
       child: DaskayGlassBox(
         accent: accent,
         isLight: isLight,
-        surfaceMaterial: _surfaceMaterial,
-        radius: 26,
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: items.map((it) {
-            final active = _navIndex == it.$3;
-            return GestureDetector(
-              onTap: () => setState(() => _navIndex = it.$3),
-              child: Column(
+        surfaceMaterial: 1,
+        radius: 22,
+        padding: const EdgeInsets.all(8),
+        child: _dpadCollapsed
+            ? IconButton(icon: Icon(Icons.gamepad_rounded, color: accent), onPressed: () => setState(() => _dpadCollapsed = false))
+            : Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(it.$1, color: active ? accent : txt.withValues(alpha: 0.55), size: 21),
-                  const SizedBox(height: 2),
-                  Text(it.$2, style: TextStyle(color: active ? accent : txt.withValues(alpha: 0.55), fontSize: 10, fontWeight: active ? FontWeight.bold : FontWeight.normal)),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(['Ввод', 'Плеер', 'Док'][_selectedWidgetSlot], style: TextStyle(color: txt, fontSize: 10, fontWeight: FontWeight.bold)),
+                      IconButton(icon: Icon(Icons.minimize_rounded, color: txt, size: 16), onPressed: () => setState(() => _dpadCollapsed = true)),
+                    ],
+                  ),
+                  IconButton(icon: Icon(Icons.keyboard_arrow_up_rounded, color: txt), onPressed: () => nudge(0, -6)),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(icon: Icon(Icons.keyboard_arrow_left_rounded, color: txt), onPressed: () => nudge(-6, 0)),
+                      IconButton(icon: Icon(Icons.keyboard_arrow_right_rounded, color: txt), onPressed: () => nudge(6, 0)),
+                    ],
+                  ),
+                  IconButton(icon: Icon(Icons.keyboard_arrow_down_rounded, color: txt), onPressed: () => nudge(0, 6)),
                 ],
               ),
-            );
-          }).toList(),
-        ),
       ),
     );
   }
