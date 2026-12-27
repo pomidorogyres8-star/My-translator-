@@ -532,7 +532,7 @@ class DaskayLivingBackgroundPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _DaskayLivingBackgroundPainter old) => old.phase != phase || old.accent != accent || old.styleIndex != styleIndex;
+  bool shouldRepaint(covariant DaskayLivingBackgroundPainter old) => old.phase != phase || old.accent != accent || old.styleIndex != styleIndex;
 }
 class DaskayStickerSpec {
   final String id;
