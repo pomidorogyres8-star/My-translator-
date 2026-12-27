@@ -1238,12 +1238,11 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
       ),
     );
   }
-
   Future<void> _openPhoneContactsInviteSheet(Color accent) async {
-    final perm = await FlutterContacts.permissions.request(PermissionType.read);
+    final granted = await FlutterContacts.requestPermission(readonly: true);
     List<Contact> contacts = [];
-    if (perm == PermissionStatus.granted || perm == PermissionStatus.limited) {
-      contacts = await FlutterContacts.getAll(properties: {ContactProperty.phone});
+    if (granted) {
+      contacts = await FlutterContacts.getContacts(withProperties: true);
     }
     if (!mounted) return;
     showModalBottomSheet(
@@ -1262,7 +1261,7 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
                 DaskayButton(
                   accent: accent,
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  onTap: () => SharePlus.instance.share(ShareParams(text: 'Привет! Заходи в Daskay Global: https://t.me')),
+                  onTap: () => Share.share('Привет! Заходи в Daskay Global: https://t.me'),
                   child: Text(_isRu ? 'Пригласить' : 'Invite', style: const TextStyle(fontSize: 11)),
                 ),
               ],
@@ -1276,14 +1275,14 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
                       itemCount: contacts.length,
                       itemBuilder: (c, i) {
                         final person = contacts[i];
-                        final name = person.displayName ?? 'Contact';
+                        final name = person.displayName;
                         return ListTile(
                           title: Text(name, style: const TextStyle(color: Colors.white, fontSize: 13)),
                           trailing: DaskayButton(
                             accent: accent,
                             primary: false,
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                            onTap: () => SharePlus.instance.share(ShareParams(text: 'Привет, $name! Заходи в Daskay Global: https://t.me')),
+                            onTap: () => Share.share('Привет, $name! Заходи в Daskay Global: https://t.me'),
                             child: Text(_isRu ? 'Пригласить' : 'Invite', style: const TextStyle(fontSize: 11)),
                           ),
                         );
@@ -1295,6 +1294,7 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
       ),
     );
   }
+
   Widget _buildAnimatedMainBody(Color txt, Color accent, bool isLight, Color activeBg) {
     Widget page;
     if (_activeThreadId != null) {
