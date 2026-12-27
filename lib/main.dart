@@ -69,7 +69,6 @@ class _DaskaySplashScreenState extends State<DaskaySplashScreen> with SingleTick
       );
     });
   }
-
   @override
   void dispose() {
     _ctrl.dispose();
@@ -359,6 +358,7 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
     if (_registered) _requestInitialPermissions();
   }
 
+
   Future<void> _requestInitialPermissions() async {
     await [Permission.microphone, Permission.camera, Permission.contacts].request();
   }
@@ -620,6 +620,7 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
       },
     );
   }
+
   @override
   Widget build(BuildContext context) {
     if (_loading) {
@@ -1387,6 +1388,7 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
           setState(() => _isOrigin = v);
           _saveState();
         },
+
         onUpdate: ({
           Color? bg, Color? en, Color? ru, Color? top, bool? circadian,
           int? material, int? wall, int? transAnim, int? bShape, int? avAlign,
@@ -1472,6 +1474,8 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
       child: KeyedSubtree(key: ValueKey('$_navIndex-$_activeThreadId'), child: page),
     );
   }
+
+
   Widget _buildChatsListWithStories(Color txt, Color accent, bool isLight) {
     return Column(
       children: [
@@ -1597,6 +1601,8 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
       ],
     );
   }
+
+
   void _openCreateStoryDialog(Color accent) {
     final capCtrl = TextEditingController();
     showDialog(
@@ -1870,6 +1876,7 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
             },
           ),
         ),
+
         if (canPost)
           Transform.translate(
             offset: _widgetOffsets[0],
