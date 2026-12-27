@@ -534,3 +534,271 @@ class DaskayLivingBackgroundPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _DaskayLivingBackgroundPainter old) => old.phase != phase || old.accent != accent || old.styleIndex != styleIndex;
 }
+class DaskayStickerSpec {
+  final String id;
+  final String pack;
+  final String title;
+  final Color primary;
+  final Color hair;
+  final String accessory; // 'angel', 'hoodie', 'blue_hair', 'rock', 'headphones', 'visor', 'crown', 'cat'
+  const DaskayStickerSpec(this.id, this.pack, this.title, this.primary, this.hair, this.accessory);
+}
+
+const List<DaskayStickerSpec> daskayBuiltInStickers = [
+  DaskayStickerSpec('crew_1', 'Daskay Crew', 'Ангел', Color(0xFFE0F2FE), Color(0xFFF8FAFC), 'angel'),
+  DaskayStickerSpec('crew_2', 'Daskay Crew', 'Худи', Color(0xFF9B6BFF), Color(0xFF1E1B2E), 'hoodie'),
+  DaskayStickerSpec('crew_3', 'Daskay Crew', 'Неон-блю', Color(0xFF38BDF8), Color(0xFF0EA5E9), 'blue_hair'),
+  DaskayStickerSpec('crew_4', 'Daskay Crew', 'Рок-вайб', Color(0xFFF43F5E), Color(0xFF111827), 'rock'),
+  DaskayStickerSpec('kai_1', 'Кай и Луна', 'Привет', Color(0xFFA855F7), Color(0xFF312E81), 'headphones'),
+  DaskayStickerSpec('kai_2', 'Кай и Луна', 'Чилл', Color(0xFF34D399), Color(0xFF064E3B), 'hoodie'),
+  DaskayStickerSpec('kai_3', 'Кай и Луна', 'Уют', Color(0xFFF472B6), Color(0xFF831843), 'cat'),
+  DaskayStickerSpec('kai_4', 'Кай и Луна', 'Свет', Color(0xFFFBBF24), Color(0xFF78350F), 'angel'),
+  DaskayStickerSpec('tok_1', 'Ночной Токио', 'Кибер', Color(0xFF22D3EE), Color(0xFF0F172A), 'visor'),
+  DaskayStickerSpec('tok_2', 'Ночной Токио', 'Легенда', Color(0xFFFACC15), Color(0xFF1E1B4B), 'crown'),
+  DaskayStickerSpec('tok_3', 'Ночной Токио', 'Драйв', Color(0xFFFB7185), Color(0xFF18181B), 'rock'),
+  DaskayStickerSpec('tok_4', 'Ночной Токио', 'Бит', Color(0xFF818CF8), Color(0xFF1E1B4B), 'headphones'),
+];
+
+class DaskayStickerArt extends StatelessWidget {
+  final String stickerId;
+  final double size;
+  const DaskayStickerArt({super.key, required this.stickerId, this.size = 96});
+
+  @override
+  Widget build(BuildContext context) {
+    if (stickerId.startsWith('file:') && File(stickerId.substring(5)).existsSync()) {
+      return Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: Colors.white, width: 3),
+          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.45), blurRadius: 10, offset: const Offset(0, 4))],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(19),
+          child: Image.file(File(stickerId.substring(5)), fit: BoxFit.cover),
+        ),
+      );
+    }
+    final spec = daskayBuiltInStickers.firstWhere((s) => s.id == stickerId, orElse: () => daskayBuiltInStickers.first);
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(painter: _CharacterStickerPainter(spec)),
+    );
+  }
+}
+
+class _CharacterStickerPainter extends CustomPainter {
+  final DaskayStickerSpec spec;
+  _CharacterStickerPainter(this.spec);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height * 0.54);
+    final r = size.width * 0.34;
+
+    canvas.drawCircle(c + const Offset(0, 4), r + 6, Paint()..color = Colors.black.withValues(alpha: 0.42)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7));
+    canvas.drawCircle(c, r + 5, Paint()..color = Colors.white);
+
+    if (spec.accessory == 'angel') {
+      for (final d in [-1.0, 1.0]) {
+        final w = Path()
+          ..moveTo(c.dx + d * r * 0.7, c.dy)
+          ..quadraticBezierTo(c.dx + d * r * 1.45, c.dy - r * 0.75, c.dx + d * r * 1.35, c.dy + r * 0.25)
+          ..close();
+        canvas.drawPath(w, Paint()..color = Colors.white);
+      }
+      canvas.drawOval(Rect.fromCenter(center: Offset(c.dx, c.dy - r * 1.18), width: r * 0.9, height: r * 0.24), Paint()..color = const Color(0xFFFDE047)..style = PaintingStyle.stroke..strokeWidth = 3);
+    }
+
+    canvas.drawCircle(c, r, Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [spec.primary, Color.lerp(spec.primary, const Color(0xFF0A0912), 0.45)!]).createShader(Rect.fromCircle(center: c, radius: r)));
+    canvas.drawCircle(Offset(c.dx, c.dy + r * 0.08), r * 0.64, Paint()..color = const Color(0xFFFFE4D6));
+
+    final hairPath = Path()
+      ..moveTo(c.dx - r * 0.72, c.dy)
+      ..quadraticBezierTo(c.dx, c.dy - r * 0.95, c.dx + r * 0.72, c.dy)
+      ..lineTo(c.dx + r * 0.35, c.dy - r * 0.15)
+      ..lineTo(c.dx, c.dy + r * 0.04)
+      ..lineTo(c.dx - r * 0.35, c.dy - r * 0.15)
+      ..close();
+    canvas.drawPath(hairPath, Paint()..color = spec.hair);
+
+    if (spec.accessory == 'visor') {
+      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(c.dx, c.dy + r * 0.12), width: r * 1.15, height: r * 0.34), const Radius.circular(8)), Paint()..color = const Color(0xFF22D3EE));
+    } else {
+      for (final d in [-1.0, 1.0]) {
+        final eye = Offset(c.dx + d * r * 0.26, c.dy + r * 0.14);
+        canvas.drawCircle(eye, r * 0.12, Paint()..color = const Color(0xFF0F172A));
+        canvas.drawCircle(eye + const Offset(-1.5, -1.5), r * 0.045, Paint()..color = Colors.white);
+      }
+    }
+
+    if (spec.accessory == 'headphones') {
+      canvas.drawArc(Rect.fromCircle(center: c, radius: r * 0.86), pi, pi, false, Paint()..color = Colors.white..style = PaintingStyle.stroke..strokeWidth = 4);
+    } else if (spec.accessory == 'crown') {
+      final cr = Path()..moveTo(c.dx - 14, c.dy - r * 0.78)..lineTo(c.dx - 8, c.dy - r * 1.12)..lineTo(c.dx, c.dy - r * 0.85)..lineTo(c.dx + 8, c.dy - r * 1.12)..lineTo(c.dx + 14, c.dy - r * 0.78)..close();
+      canvas.drawPath(cr, Paint()..color = const Color(0xFFFACC15));
+    } else if (spec.accessory == 'rock') {
+      canvas.drawLine(Offset(c.dx - r * 0.8, c.dy + r * 0.75), Offset(c.dx + r * 0.85, c.dy - r * 0.25), Paint()..color = const Color(0xFFF43F5E)..strokeWidth = 4..strokeCap = StrokeCap.round);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _CharacterStickerPainter old) => false;
+}
+
+class LiquidGlassShatterPainter extends CustomPainter {
+  final double progress;
+  final Color accent;
+  LiquidGlassShatterPainter({required this.progress, required this.accent});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (progress <= 0.0 || progress >= 1.0) return;
+    final c = Offset(size.width / 2, size.height * 0.45);
+    final fade = (1.0 - progress).clamp(0.0, 1.0);
+
+    canvas.drawCircle(
+      c,
+      size.width * 0.95 * progress,
+      Paint()
+        ..color = Colors.white.withValues(alpha: fade * 0.45)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4.5 * fade,
+    );
+
+    final rnd = Random(77);
+    for (int i = 0; i < 48; i++) {
+      final angle = (i / 48) * 2 * pi + (rnd.nextDouble() - 0.5) * 0.25;
+      final speed = 130.0 + rnd.nextDouble() * 340.0;
+      final gravity = 320.0 * progress * progress;
+      final dist = speed * progress;
+      final pos = Offset(c.dx + cos(angle) * dist, c.dy + sin(angle) * dist + gravity);
+      final spin = cos(progress * (5 + i % 6) + i);
+      final sz = (10.0 + (i % 4) * 5.0) * (1.0 - progress * 0.35);
+
+      canvas.save();
+      canvas.translate(pos.dx, pos.dy);
+      canvas.rotate(angle + progress * 4.5);
+      canvas.scale(spin.abs().clamp(0.22, 1.0), 1.0);
+
+      final shard = Path()
+        ..moveTo(0, -sz)
+        ..lineTo(sz * 0.85, sz * 0.2)
+        ..lineTo(0, sz * 0.9)
+        ..lineTo(-sz * 0.75, -sz * 0.1)
+        ..close();
+
+      canvas.drawPath(shard, Paint()..color = (i.isEven ? Colors.white : accent).withValues(alpha: fade * 0.72));
+      canvas.drawPath(shard, Paint()..color = Colors.white.withValues(alpha: fade * 0.9)..style = PaintingStyle.stroke..strokeWidth = 1.2);
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant LiquidGlassShatterPainter old) => old.progress != progress;
+}
+class RewardsTab extends StatelessWidget {
+  final Color topColor;
+  final bool isLight;
+  final int surfaceMaterial;
+  final int totalMessages;
+  final int totalWords;
+  final int totalCalls;
+  final bool isRu;
+  final bool isOrigin;
+  final List<String> unlockedBadges;
+  final String activeBadge;
+  final ValueChanged<String> onSelectActiveBadge;
+
+  const RewardsTab({
+    super.key,
+    required this.topColor,
+    required this.isLight,
+    required this.surfaceMaterial,
+    required this.totalMessages,
+    required this.totalWords,
+    required this.totalCalls,
+    required this.isRu,
+    required this.isOrigin,
+    required this.unlockedBadges,
+    required this.activeBadge,
+    required this.onSelectActiveBadge,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final txt = isLight ? const Color(0xFF11131C) : Colors.white;
+    final items = [
+      ('first_word', isRu ? 'Первый шаг' : 'First Step', isRu ? '5+ сообщений в диалогах' : '5+ messages', totalMessages >= 5 || unlockedBadges.contains('first_word'), 'star'),
+      ('word_master_70', isRu ? 'Мастер слова' : 'Word Master', isRu ? '70+ переведённых слов' : '70+ translated words', totalWords >= 70 || unlockedBadges.contains('word_master_70'), 'flame'),
+      ('celestial_architect', isRu ? 'Небесный архитектор' : 'Celestial Architect', isRu ? '300+ слов и живых диалогов' : '300+ words', totalWords >= 300 || unlockedBadges.contains('celestial_architect'), 'crystal'),
+      ('origin_creator', 'ORIGIN', isRu ? 'Создатель архитектуры Daskay' : 'Daskay Architecture Creator', isOrigin, 'crystal'),
+    ];
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 108),
+      children: [
+        DaskayGlassBox(
+          accent: topColor,
+          isLight: isLight,
+          surfaceMaterial: surfaceMaterial,
+          glow: true,
+          child: Row(
+            children: [
+              DaskayLiveSymbol(symbolType: 'crystal', color: topColor, size: 30),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(isRu ? 'Артефакты Daskay' : 'Daskay Artifacts', style: TextStyle(color: txt, fontSize: 18, fontWeight: FontWeight.bold)),
+                    Text(isRu ? 'Слов: $totalWords • Сообщений: $totalMessages' : 'Words: $totalWords • Messages: $totalMessages', style: TextStyle(color: txt.withValues(alpha: 0.6), fontSize: 12)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        ...items.map((b) {
+          final unlocked = b.$4;
+          final equipped = activeBadge == b.$1;
+          return DaskayGlassBox(
+            accent: topColor,
+            isLight: isLight,
+            surfaceMaterial: surfaceMaterial,
+            glow: equipped,
+            margin: const EdgeInsets.only(bottom: 10),
+            child: Row(
+              children: [
+                DaskayLiveSymbol(symbolType: b.$5, color: unlocked ? topColor : txt.withValues(alpha: 0.25), size: 24),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(b.$2, style: TextStyle(color: txt, fontWeight: FontWeight.bold, fontSize: 14)),
+                      Text(b.$3, style: TextStyle(color: txt.withValues(alpha: 0.6), fontSize: 11)),
+                    ],
+                  ),
+                ),
+                if (unlocked)
+                  DaskayButton(
+                    accent: topColor,
+                    primary: !equipped,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                    onTap: () => onSelectActiveBadge(equipped ? '' : b.$1),
+                    child: Text(equipped ? (isRu ? 'Надет' : 'Equipped') : (isRu ? 'Надеть' : 'Equip'), style: const TextStyle(fontSize: 11)),
+                  ),
+              ],
+            ),
+          );
+        }),
+      ],
+    );
+  }
+}
+
