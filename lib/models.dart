@@ -215,11 +215,26 @@ class TrackComment {
   });
 }
 
-const List<Map<String, dynamic>> daskayBuiltInThemes = [
-  {'name': 'Liquid Void', 'bg': Color(0xFF0A0912), 'en': Color(0xFF161426), 'ru': Color(0xFF231D3D), 'top': Color(0xFF9B6BFF)},
-  {'name': 'Cyber Glacier', 'bg': Color(0xFF07131A), 'en': Color(0xFF102430), 'ru': Color(0xFF173647), 'top': Color(0xFF38BDF8)},
-  {'name': 'Solaris Gold', 'bg': Color(0xFF141008), 'en': Color(0xFF241D10), 'ru': Color(0xFF382C16), 'top': Color(0xFFF59E0B)},
-  {'name': 'Aurora Mint', 'bg': Color(0xFF081410), 'en': Color(0xFF11261F), 'ru': Color(0xFF18382D), 'top': Color(0xFF10B981)},
-  {'name': 'Crimson Velvet', 'bg': Color(0xFF14080C), 'en': Color(0xFF261017), 'ru': Color(0xFF3B1723), 'top': Color(0xFFF43F5E)},
-  {'name': 'Porcelain Day', 'bg': Color(0xFFF0F4F8), 'en': Color(0xFFFFFFFF), 'ru': Color(0xFFE2E8F0), 'top': Color(0xFF6366F1)},
+class DaskayThemePreset {
+  final String name;
+  final Color bg;
+  final Color enBubble;
+  final Color ruBubble;
+  final Color accent;
+  const DaskayThemePreset({
+    required this.name,
+    required this.bg,
+    required this.enBubble,
+    required this.ruBubble,
+    required this.accent,
+  });
+}
+
+const List<DaskayThemePreset> daskayBuiltInThemes = [
+  DaskayThemePreset(name: 'Liquid Void', bg: Color(0xFF0A0912), enBubble: Color(0xFF161426), ruBubble: Color(0xFF231D3D), accent: Color(0xFF9B6BFF)),
+  DaskayThemePreset(name: 'Cyber Glacier', bg: Color(0xFF07131A), enBubble: Color(0xFF102430), ruBubble: Color(0xFF173647), accent: Color(0xFF38BDF8)),
+  DaskayThemePreset(name: 'Solaris Gold', bg: Color(0xFF141008), enBubble: Color(0xFF241D10), ruBubble: Color(0xFF382C16), accent: Color(0xFFF59E0B)),
+  DaskayThemePreset(name: 'Aurora Mint', bg: Color(0xFF081410), enBubble: Color(0xFF11261F), ruBubble: Color(0xFF18382D), accent: Color(0xFF10B981)),
+  DaskayThemePreset(name: 'Crimson Velvet', bg: Color(0xFF14080C), enBubble: Color(0xFF261017), ruBubble: Color(0xFF3B1723), accent: Color(0xFFF43F5E)),
+  DaskayThemePreset(name: 'Porcelain Day', bg: Color(0xFFF0F4F8), enBubble: Color(0xFFFFFFFF), ruBubble: Color(0xFFE2E8F0), accent: Color(0xFF6366F1)),
 ];
