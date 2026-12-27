@@ -270,6 +270,7 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
     _pinVerifyCtrl.dispose();
     super.dispose();
   }
+
   Future<void> _loadState() async {
     final p = await SharedPreferences.getInstance();
     _registered = p.getBool('dask_registered') ?? false;
@@ -413,7 +414,6 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
     await p.setString('dask_threads', jsonEncode(_threads.map((e) => e.toJson()).toList()));
     await p.setString('dask_messages', jsonEncode(_messages.map((e) => e.toJson()).toList()));
   }
-
   Future<void> _playTrack(DaskayTrack tr) async {
     setState(() {
       _currentTrack = tr;
@@ -509,14 +509,13 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
       th.lastStreakDayKey = dayKey;
     }
   }
-
   Future<void> _sendMessage(String raw, {String msgType = 'text', String? extraPath, int? unlockAtMs}) async {
     final text = raw.trim();
     if (text.isEmpty && extraPath == null) return;
     if (text.isNotEmpty && DaskayServices.containsForbiddenHarmOrThreat(text)) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(backgroundColor: Colors.redAccent, content: Text('Заблокировано правилами 16+. Экстренная помощь: 8-800-2000-122 / 112')),
+          const SnackBar(backgroundColor: Colors.redAccent, content: Text('Заблокировано правилами 16+. Помощь: 8-800-2000-122 / 112')),
         );
       }
       return;
@@ -621,8 +620,6 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
       },
     );
   }
-
-
   @override
   Widget build(BuildContext context) {
     if (_loading) {
@@ -851,6 +848,7 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
       ),
     );
   }
+
   Widget _buildExpandedLanePlayer(Color txt, Color accent, bool isLight) {
     final fxNames = ['Original', 'Slowed', 'Speed Up', '8D Audio', 'Hardtek'];
     return Padding(
@@ -985,7 +983,6 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
       ),
     );
   }
-
   Widget _buildChatsActionStrip(Color txt, Color accent, bool isLight) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 2, 14, 6),
@@ -1181,7 +1178,6 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
       ),
     );
   }
-
   void _openCreateGroupOrChannelDialog({required bool isChannel, required Color accent}) {
     final titleCtrl = TextEditingController();
     final tagCtrl = TextEditingController();
@@ -1292,6 +1288,7 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
       ),
     );
   }
+
   Widget _buildAnimatedMainBody(Color txt, Color accent, bool isLight, Color activeBg) {
     Widget page;
     if (_activeThreadId != null) {
@@ -1475,7 +1472,6 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
       child: KeyedSubtree(key: ValueKey('$_navIndex-$_activeThreadId'), child: page),
     );
   }
-
   Widget _buildChatsListWithStories(Color txt, Color accent, bool isLight) {
     return Column(
       children: [
@@ -1540,60 +1536,67 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
                 if (newIndex > oldIndex) newIndex--;
                 final item = _threads.removeAt(oldIndex);
                 _threads.insert(newIndex, item);
-                  child: DaskayGlassBox(
-                    accent: accent,
-                    isLight: isLight,
-                    surfaceMaterial: _surfaceMaterial,
-                    radius: _cardRadius,
-                    margin: const EdgeInsets.only(bottom: 9),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                    child: Row(
-                      children: [
-                        DaskayMascotAvatar(
-                          presetIndex: th.avatarPreset,
-                          tintIndex: th.avatarTint,
-                          frameStyle: th.frameStyle,
-                          radius: 22,
-                          accent: accent,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Flexible(
-                                    child: Text(th.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: txt, fontWeight: FontWeight.bold, fontSize: 15)),
-                                  ),
-                                  if (th.streakDays > 0) ...[
-                                    const SizedBox(width: 6),
-                                    DaskayLiveSymbol(symbolType: 'flame', color: Colors.white, size: 15, badgeCount: '${th.streakDays}'),
-                                  ],
+              });
+              _saveState();
+            },
+            itemBuilder: (ctx, i) {
+              final th = _threads[i];
+              return GestureDetector(
+                key: ValueKey(th.id),
+                onTap: () => setState(() => _activeThreadId = th.id),
+                child: DaskayGlassBox(
+                  accent: accent,
+                  isLight: isLight,
+                  surfaceMaterial: _surfaceMaterial,
+                  radius: _cardRadius,
+                  margin: const EdgeInsets.only(bottom: 9),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                  child: Row(
+                    children: [
+                      DaskayMascotAvatar(
+                        presetIndex: th.avatarPreset,
+                        tintIndex: th.avatarTint,
+                        frameStyle: th.frameStyle,
+                        radius: 22,
+                        accent: accent,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(th.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: txt, fontWeight: FontWeight.bold, fontSize: 15)),
+                                ),
+                                if (th.streakDays > 0) ...[
+                                  const SizedBox(width: 6),
+                                  DaskayLiveSymbol(symbolType: 'flame', color: Colors.white, size: 15, badgeCount: '${th.streakDays}'),
                                 ],
-                              ),
-                              const SizedBox(height: 2),
-                              Text(th.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: txt.withValues(alpha: 0.58), fontSize: 12)),
-                            ],
-                          ),
+                              ],
+                            ),
+                            const SizedBox(height: 2),
+                            Text(th.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: txt.withValues(alpha: 0.58), fontSize: 12)),
+                          ],
                         ),
-                        if (th.isChannel)
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(color: accent.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(10)),
-                            child: Text(_isRu ? 'Канал' : 'Channel', style: TextStyle(color: accent, fontSize: 10, fontWeight: FontWeight.bold)),
-                          ),
-                      ],
-                    ),
+                      ),
+                      if (th.isChannel)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(color: accent.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(10)),
+                          child: Text(_isRu ? 'Канал' : 'Channel', style: TextStyle(color: accent, fontSize: 10, fontWeight: FontWeight.bold)),
+                        ),
+                    ],
                   ),
-                );
-              },
-            ),
+                ),
+              );
+            },
           ),
-        ],
-      );
-    }
-
+        ),
+      ],
+    );
+  }
   void _openCreateStoryDialog(Color accent) {
     final capCtrl = TextEditingController();
     showDialog(
@@ -1673,7 +1676,9 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
         ],
       ),
     );
-  }  Widget _buildActiveChatView(Color txt, Color accent, bool isLight, {bool isDirectTranslator = false}) {
+  }
+
+  Widget _buildActiveChatView(Color txt, Color accent, bool isLight, {bool isDirectTranslator = false}) {
     final th = isDirectTranslator
         ? DaskayChatThread(id: 'translator', title: _isRu ? 'Живой Переводчик' : 'Live Translator', tag: '@translator', subtitle: 'RU ↔ EN')
         : _threads.firstWhere((t) => t.id == _activeThreadId, orElse: () => _threads.first);
@@ -1730,6 +1735,7 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
                     ],
                   ),
                 ),
+
                 if (th.id == 'alter')
                   DaskayButton(
                     accent: accent,
@@ -2160,4 +2166,3 @@ class _DaskayRootShellState extends State<DaskayRootShell> with TickerProviderSt
     );
   }
 }
-
