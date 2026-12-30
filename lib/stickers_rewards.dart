@@ -1,16 +1,26 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 
 class DaskayGlassBox extends StatelessWidget {
   final Widget child;
   final Color accent;
   final bool isLight;
-  final int surfaceMaterial; // 0: Liquid Glass 3D, 1: Cyber Neon, 2: Carbon Matte, 3: Chrome Gloss, 4: Soft 3D, 5: Minimal Wire
+  final int surfaceMaterial;
   final double radius;
-  final double borderWidth;
+  final double blurSigma;
   final double glassOpacity;
+  final double borderWidth;
+  final double rimStrength;
+  final double glowStrength;
+  final double shadowStrength;
+  final double breathingPhase;
+  final Offset gyroOffset;
   final EdgeInsetsGeometry padding;
   final EdgeInsetsGeometry? margin;
   final bool glow;
@@ -19,11 +29,17 @@ class DaskayGlassBox extends StatelessWidget {
     super.key,
     required this.child,
     required this.accent,
-    required this.isLight,
+    this.isLight = false,
     this.surfaceMaterial = 0,
-    this.radius = 22.0,
-    this.borderWidth = 1.15,
-    this.glassOpacity = 0.08,
+    this.radius = 22,
+    this.blurSigma = 18.0,
+    this.glassOpacity = 0.085,
+    this.borderWidth = 1.25,
+    this.rimStrength = 1.0,
+    this.glowStrength = 0.25,
+    this.shadowStrength = 1.0,
+    this.breathingPhase = 0.0,
+    this.gyroOffset = Offset.zero,
     this.padding = const EdgeInsets.all(14),
     this.margin,
     this.glow = false,
@@ -31,126 +47,158 @@ class DaskayGlassBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final baseDark = isLight ? const Color(0xFFFFFFFF) : const Color(0xFF0E0E1A);
-    final fillOpacity = surfaceMaterial == 5
-        ? 0.03
-        : (surfaceMaterial == 2 ? 0.88 : (isLight ? 0.86 : 0.72));
+    final pulse = 0.5 + 0.5 * sin(breathingPhase * 2 * pi);
+    final effectiveBlur = surfaceMaterial == 2
+        ? 4.0
+        : (surfaceMaterial == 3 ? 28.0 : blurSigma);
+
+    final dynamicAlpha = (glassOpacity + pulse * 0.015).clamp(0.02, 0.85);
+    final baseFill = isLight
+        ? Colors.white.withValues(alpha: surfaceMaterial == 2 ? 0.38 : (0.58 + dynamicAlpha * 0.5).clamp(0.35, 0.88))
+        : (surfaceMaterial == 1
+            ? const Color(0xFF0A0C12).withValues(alpha: (0.72 + dynamicAlpha * 0.4).clamp(0.45, 0.92))
+            : Colors.white.withValues(alpha: dynamicAlpha));
+
+    final topRimColor = isLight
+        ? Colors.white.withValues(alpha: ((0.85 + pulse * 0.12) * rimStrength).clamp(0.05, 1.0))
+        : Colors.white.withValues(alpha: ((0.46 + pulse * 0.16) * rimStrength).clamp(0.05, 0.95));
+
+    final bottomRimColor = isLight
+        ? accent.withValues(alpha: ((0.28 + pulse * 0.1) * rimStrength).clamp(0.03, 0.7))
+        : accent.withValues(alpha: ((0.24 + pulse * 0.14) * rimStrength).clamp(0.03, 0.75));
+
+    final effectiveGlow = glow ? max(glowStrength, 0.36) : glowStrength;
 
     return Container(
       margin: margin,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(radius),
         boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isLight ? 0.08 : 0.48),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
-          ),
-          if (glow || surfaceMaterial == 1)
+          if (shadowStrength > 0.02)
             BoxShadow(
-              color: accent.withValues(alpha: surfaceMaterial == 1 ? 0.34 : 0.22),
-              blurRadius: surfaceMaterial == 1 ? 22 : 14,
-              spreadRadius: surfaceMaterial == 1 ? 1 : 0,
+              color: Colors.black.withValues(alpha: ((isLight ? 0.08 : 0.36) * shadowStrength).clamp(0.0, 0.75)),
+              blurRadius: 20 * shadowStrength,
+              offset: Offset(gyroOffset.dx * 3, 8 * shadowStrength + gyroOffset.dy * 3),
+            ),
+          if (effectiveGlow > 0.02)
+            BoxShadow(
+              color: accent.withValues(alpha: (effectiveGlow * (0.85 + pulse * 0.25)).clamp(0.0, 0.65)),
+              blurRadius: 18 + pulse * 6,
+              spreadRadius: glow ? 1.2 : 0.2,
             ),
         ],
       ),
-      child: CustomPaint(
-        painter: _LiquidGlass3DPainter(
-          radius: radius,
-          accent: accent,
-          isLight: isLight,
-          material: surfaceMaterial,
-          borderWidth: borderWidth,
-          baseColor: baseDark.withValues(alpha: fillOpacity),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(sigmaX: effectiveBlur, sigmaY: effectiveBlur),
+          child: CustomPaint(
+            painter: _OpticalGlassRimPainter(
+              radius: radius,
+              borderWidth: borderWidth,
+              topRim: topRimColor,
+              bottomRim: bottomRimColor,
+              isLight: isLight,
+              gyroOffset: gyroOffset,
+              pulse: pulse,
+            ),
+            child: Container(
+              padding: padding,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(radius),
+                gradient: LinearGradient(
+                  begin: Alignment(-1.0 + gyroOffset.dx * 0.4, -1.0 + gyroOffset.dy * 0.4),
+                  end: Alignment(1.0 + gyroOffset.dx * 0.4, 1.0 + gyroOffset.dy * 0.4),
+                  colors: [
+                    baseFill,
+                    isLight
+                        ? const Color(0xFFF1F5F9).withValues(alpha: 0.46)
+                        : Colors.white.withValues(alpha: (dynamicAlpha * 0.28).clamp(0.01, 0.2)),
+                  ],
+                ),
+              ),
+              child: child,
+            ),
+          ),
         ),
-        child: Padding(padding: padding, child: child),
       ),
     );
   }
 }
 
-class _LiquidGlass3DPainter extends CustomPainter {
+class _OpticalGlassRimPainter extends CustomPainter {
   final double radius;
-  final Color accent;
-  final bool isLight;
-  final int material;
   final double borderWidth;
-  final Color baseColor;
+  final Color topRim;
+  final Color bottomRim;
+  final bool isLight;
+  final Offset gyroOffset;
+  final double pulse;
 
-  _LiquidGlass3DPainter({
+  _OpticalGlassRimPainter({
     required this.radius,
-    required this.accent,
-    required this.isLight,
-    required this.material,
     required this.borderWidth,
-    required this.baseColor,
+    required this.topRim,
+    required this.bottomRim,
+    required this.isLight,
+    required this.gyroOffset,
+    required this.pulse,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (borderWidth <= 0.02) return;
     final rect = Offset.zero & size;
-    final rrect = RRect.fromRectAndRadius(rect, Radius.circular(radius));
+    final rrect = RRect.fromRectAndRadius(rect.deflate(borderWidth * 0.5), Radius.circular(radius));
 
-    canvas.drawRRect(rrect, Paint()..color = baseColor);
+    final rimPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = borderWidth
+      ..shader = LinearGradient(
+        begin: Alignment(-1.0 + gyroOffset.dx * 0.6, -1.0 + gyroOffset.dy * 0.6),
+        end: Alignment(1.0 + gyroOffset.dx * 0.6, 1.0 + gyroOffset.dy * 0.6),
+        colors: [topRim, Colors.white.withValues(alpha: 0.05 + pulse * 0.05), bottomRim],
+        stops: const [0.0, 0.52, 1.0],
+      ).createShader(rect);
 
-    if (material == 0 || material == 3 || material == 4) {
-      final lensGrad = LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          (isLight ? Colors.white : Colors.white).withValues(alpha: material == 3 ? 0.26 : 0.16),
-          accent.withValues(alpha: 0.06),
-          Colors.transparent,
-        ],
-        stops: const [0.0, 0.42, 1.0],
-      );
-      canvas.drawRRect(rrect, Paint()..shader = lensGrad.createShader(rect));
+    canvas.drawRRect(rrect, rimPaint);
 
-      final topHighlightRect = Rect.fromLTWH(2, 1.5, size.width - 4, size.height * 0.35);
-      final topHighlight = RRect.fromRectAndRadius(topHighlightRect, Radius.circular(radius));
-      final specGrad = LinearGradient(
+    final innerGlow = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.8
+      ..shader = LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: [
-          Colors.white.withValues(alpha: isLight ? 0.55 : 0.18),
-          Colors.white.withValues(alpha: 0.0),
+          Colors.white.withValues(alpha: isLight ? 0.55 : (0.18 + pulse * 0.1)),
+          Colors.transparent,
         ],
-      );
-      canvas.drawRRect(topHighlight, Paint()..shader = specGrad.createShader(topHighlightRect));
-    }
+        stops: const [0.0, 0.36],
+      ).createShader(rect);
 
-    final strokeGrad = LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      colors: material == 1
-          ? [accent, accent.withValues(alpha: 0.55), accent]
-          : [
-              Colors.white.withValues(alpha: isLight ? 0.9 : 0.52),
-              accent.withValues(alpha: 0.42),
-              Colors.white.withValues(alpha: 0.06),
-            ],
-    );
     canvas.drawRRect(
-      rrect.deflate(borderWidth * 0.5),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = material == 1 ? borderWidth + 0.5 : borderWidth
-        ..shader = strokeGrad.createShader(rect),
+      RRect.fromRectAndRadius(rect.deflate(borderWidth + 0.8), Radius.circular(max(0, radius - 1))),
+      innerGlow,
     );
   }
 
   @override
-  bool shouldRepaint(covariant _LiquidGlass3DPainter old) =>
-      old.material != material || old.accent != accent || old.isLight != isLight || old.radius != radius;
+  bool shouldRepaint(covariant _OpticalGlassRimPainter old) =>
+      old.radius != radius ||
+      old.borderWidth != borderWidth ||
+      old.topRim != topRim ||
+      old.bottomRim != bottomRim ||
+      old.gyroOffset != gyroOffset ||
+      old.pulse != pulse;
 }
-
 class DaskayButton extends StatefulWidget {
   final Widget child;
-  final VoidCallback? onTap;
+  final VoidCallback onTap;
   final Color accent;
   final bool primary;
-  final EdgeInsetsGeometry padding;
+  final bool isLight;
   final double radius;
+  final EdgeInsetsGeometry padding;
 
   const DaskayButton({
     super.key,
@@ -158,64 +206,111 @@ class DaskayButton extends StatefulWidget {
     required this.onTap,
     required this.accent,
     this.primary = true,
-    this.padding = const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+    this.isLight = false,
     this.radius = 18,
+    this.padding = const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
   });
 
   @override
   State<DaskayButton> createState() => _DaskayButtonState();
 }
 
-class _DaskayButtonState extends State<DaskayButton> {
-  bool _pressed = false;
+class _DaskayButtonState extends State<DaskayButton> with SingleTickerProviderStateMixin {
+  late final AnimationController _fillCtrl;
+  Offset _tapOrigin = const Offset(0.5, 0.5);
+
+  @override
+  void initState() {
+    super.initState();
+    _fillCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 280),
+      reverseDuration: const Duration(milliseconds: 340),
+    );
+  }
+
+  @override
+  void dispose() {
+    _fillCtrl.dispose();
+    super.dispose();
+  }
+
+  void _handleTapDown(TapDownDetails d, BoxConstraints box) {
+    HapticFeedback.selectionClick();
+    if (box.maxWidth > 0 && box.maxHeight > 0) {
+      _tapOrigin = Offset(
+        (d.localPosition.dx / box.maxWidth).clamp(0.0, 1.0),
+        (d.localPosition.dy / box.maxHeight).clamp(0.0, 1.0),
+      );
+    }
+    _fillCtrl.forward();
+  }
+
+  void _handleTapEnd() {
+    _fillCtrl.reverse();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTapDown: (_) {
-        if (widget.onTap != null) {
-          HapticFeedback.selectionClick();
-          setState(() => _pressed = true);
-        }
-      },
-      onTapUp: (_) => setState(() => _pressed = false),
-      onTapCancel: () => setState(() => _pressed = false),
-      onTap: widget.onTap,
-      child: AnimatedScale(
-        scale: _pressed ? 0.94 : 1.0,
-        duration: const Duration(milliseconds: 110),
-        curve: Curves.easeOutCubic,
-        child: Container(
-          padding: widget.padding,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(widget.radius),
-            gradient: widget.primary
-                ? LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      widget.accent,
-                      Color.lerp(widget.accent, const Color(0xFF0A0912), 0.35)!,
-                    ],
-                  )
-                : LinearGradient(
-                    colors: [
-                      Colors.white.withValues(alpha: 0.12),
-                      Colors.white.withValues(alpha: 0.04),
-                    ],
+    final textColor = widget.primary
+        ? Colors.white
+        : (widget.isLight ? const Color(0xFF0F172A) : Colors.white);
+
+    return LayoutBuilder(
+      builder: (ctx, constraints) => GestureDetector(
+        onTapDown: (d) => _handleTapDown(d, constraints),
+        onTapUp: (_) {
+          _handleTapEnd();
+          widget.onTap();
+        },
+        onTapCancel: _handleTapEnd,
+        child: AnimatedBuilder(
+          animation: _fillCtrl,
+          builder: (_, child) {
+            final t = Curves.easeOutCubic.transform(_fillCtrl.value);
+            final scale = 1.0 - t * 0.045;
+            return Transform.scale(
+              scale: scale,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(widget.radius),
+                child: BackdropFilter(
+                  filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                  child: Container(
+                    padding: widget.padding,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(widget.radius),
+                      gradient: RadialGradient(
+                        center: Alignment(_tapOrigin.dx * 2 - 1, _tapOrigin.dy * 2 - 1),
+                        radius: 0.25 + t * 1.45,
+                        colors: [
+                          widget.accent.withValues(alpha: widget.primary ? (0.72 + t * 0.28) : (0.12 + t * 0.68)),
+                          widget.primary
+                              ? widget.accent.withValues(alpha: 0.42 + t * 0.35)
+                              : widget.accent.withValues(alpha: 0.14 + t * 0.28),
+                        ],
+                      ),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: widget.primary ? (0.48 + t * 0.35) : (0.30 + t * 0.45)),
+                        width: 1.15,
+                      ),
+                      boxShadow: [
+                        if (widget.primary || t > 0.05)
+                          BoxShadow(
+                            color: widget.accent.withValues(alpha: (widget.primary ? 0.26 : 0.0) + t * 0.32),
+                            blurRadius: 14 + t * 8,
+                          ),
+                      ],
+                    ),
+                    child: DefaultTextStyle.merge(
+                      style: TextStyle(color: textColor, fontWeight: FontWeight.w600),
+                      child: IconTheme(data: IconThemeData(color: textColor, size: 18), child: child!),
+                    ),
                   ),
-            border: Border.all(
-              color: widget.primary ? Colors.white.withValues(alpha: 0.38) : widget.accent.withValues(alpha: 0.42),
-              width: 1.1,
-            ),
-            boxShadow: widget.primary
-                ? [BoxShadow(color: widget.accent.withValues(alpha: 0.36), blurRadius: 14, offset: const Offset(0, 5))]
-                : [],
-          ),
-          child: DefaultTextStyle(
-            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13),
-            child: widget.child,
-          ),
+                ),
+              ),
+            );
+          },
+          child: widget.child,
         ),
       ),
     );
@@ -223,7 +318,7 @@ class _DaskayButtonState extends State<DaskayButton> {
 }
 
 class DaskayLiveSymbol extends StatefulWidget {
-  final String symbolType; // 'flame', 'heart', 'star', 'crystal'
+  final String symbolType;
   final Color color;
   final double size;
   final String? badgeCount;
@@ -241,12 +336,12 @@ class DaskayLiveSymbol extends StatefulWidget {
 }
 
 class _DaskayLiveSymbolState extends State<DaskayLiveSymbol> with SingleTickerProviderStateMixin {
-  late AnimationController _ctrl;
+  late final AnimationController _ctrl;
 
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 1600))..repeat();
+    _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 1900))..repeat(reverse: true);
   }
 
   @override
@@ -257,442 +352,202 @@ class _DaskayLiveSymbolState extends State<DaskayLiveSymbol> with SingleTickerPr
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        AnimatedBuilder(
-          animation: _ctrl,
-          builder: (ctx, _) => CustomPaint(
+    return AnimatedBuilder(
+      animation: _ctrl,
+      builder: (_, __) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CustomPaint(
             size: Size(widget.size, widget.size),
-            painter: _LiveSymbolPainter(type: widget.symbolType, color: widget.color, t: _ctrl.value),
+            painter: _PureWhiteSymbolPainter(type: widget.symbolType, phase: _ctrl.value),
           ),
-        ),
-        if (widget.badgeCount != null) ...[
-          const SizedBox(width: 3),
-          Text(widget.badgeCount!, style: TextStyle(color: widget.color, fontSize: 11, fontWeight: FontWeight.bold)),
+          if (widget.badgeCount != null) ...[
+            const SizedBox(width: 3),
+            Text(
+              widget.badgeCount!,
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: widget.size * 0.72,
+                fontWeight: FontWeight.bold,
+                shadows: const [Shadow(color: Colors.white54, blurRadius: 6)],
+              ),
+            ),
+          ],
         ],
-      ],
-    );
-  }
-}
-
-class _LiveSymbolPainter extends CustomPainter {
-  final String type;
-  final Color color;
-  final double t;
-  _LiveSymbolPainter({required this.type, required this.color, required this.t});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final c = Offset(size.width / 2, size.height / 2);
-    final r = size.width * 0.44;
-    final p = Paint()..color = color..style = PaintingStyle.fill;
-
-    if (type == 'flame') {
-      final sway = sin(t * 2 * pi) * r * 0.16;
-      final stretch = 1.0 + 0.1 * cos(t * 4 * pi);
-      final path = Path()
-        ..moveTo(c.dx, size.height * 0.92)
-        ..cubicTo(size.width * 0.14, size.height * 0.78, size.width * 0.2, size.height * 0.36, c.dx + sway, size.height * (0.08 / stretch))
-        ..cubicTo(size.width * 0.82, size.height * 0.36, size.width * 0.86, size.height * 0.78, c.dx, size.height * 0.92);
-      canvas.drawPath(path, Paint()..color = color.withValues(alpha: 0.32)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
-      canvas.drawPath(path, p);
-      final sparkY = size.height * (0.28 - (t * 0.24));
-      canvas.drawCircle(Offset(c.dx + sway * 1.4, sparkY), 1.3, Paint()..color = color.withValues(alpha: 1.0 - t));
-    } else if (type == 'heart') {
-      final beat = 1.0 + 0.16 * pow(sin(t * 2 * pi).abs(), 6);
-      canvas.save();
-      canvas.translate(c.dx, c.dy);
-      canvas.scale(beat);
-      final hp = Path()
-        ..moveTo(0, r * 0.75)
-        ..cubicTo(-r * 1.1, r * 0.1, -r * 0.9, -r * 0.85, 0, -r * 0.3)
-        ..cubicTo(r * 0.9, -r * 0.85, r * 1.1, r * 0.1, 0, r * 0.75);
-      canvas.drawPath(hp, p);
-      canvas.restore();
-    } else {
-      final pulse = 0.85 + 0.25 * sin(t * 2 * pi);
-      canvas.drawCircle(c, r * pulse * 1.25, Paint()..color = color.withValues(alpha: 0.24)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
-      final sp = Path();
-      for (int i = 0; i < 8; i++) {
-        final ang = i * pi / 4;
-        final rad = i.isEven ? r * pulse : r * 0.34;
-        final pt = Offset(c.dx + cos(ang) * rad, c.dy + sin(ang) * rad);
-        if (i == 0) sp.moveTo(pt.dx, pt.dy); else sp.lineTo(pt.dx, pt.dy);
-      }
-      sp.close();
-      canvas.drawPath(sp, p);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _LiveSymbolPainter old) => old.t != t || old.color != color;
-}
-const List<String> daskayAvatarPatternNames = [
-  'Геометрия', 'Орбита', 'Кристалл', 'Волна', 'Звезда', 'Гексагон', 'Призма', 'Космос',
-];
-
-const List<String> daskayFrameStyleNames = [
-  'Чистый', 'Неон-орбита', 'Крылья Серафима', 'Крылья Тени', 'Кристальная тиара', 'Звёздная пыль', 'Жидкий хром', 'Celestial ❖',
-];
-
-class DaskayMascotAvatar extends StatefulWidget {
-  final int presetIndex;
-  final int tintIndex;
-  final int frameStyle;
-  final double radius;
-  final Color accent;
-  final String? imagePath;
-
-  const DaskayMascotAvatar({
-    super.key,
-    required this.presetIndex,
-    required this.tintIndex,
-    this.frameStyle = 0,
-    this.radius = 24,
-    required this.accent,
-    this.imagePath,
-  });
-
-  @override
-  State<DaskayMascotAvatar> createState() => _DaskayMascotAvatarState();
-}
-
-class _DaskayMascotAvatarState extends State<DaskayMascotAvatar> with SingleTickerProviderStateMixin {
-  late AnimationController _wingCtrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _wingCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 2400))..repeat(reverse: true);
-  }
-
-  @override
-  void dispose() {
-    _wingCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final hasWings = widget.frameStyle == 2 || widget.frameStyle == 3 || widget.frameStyle == 7;
-    final boxW = hasWings ? widget.radius * 3.3 : widget.radius * 2.35;
-    final boxH = widget.radius * 2.35;
-
-    return SizedBox(
-      width: boxW,
-      height: boxH,
-      child: AnimatedBuilder(
-        animation: _wingCtrl,
-        builder: (ctx, child) => CustomPaint(
-          painter: _AvatarWingsAndFramePainter(
-            frameStyle: widget.frameStyle,
-            accent: widget.accent,
-            radius: widget.radius,
-            flap: _wingCtrl.value,
-          ),
-          child: Center(child: child),
-        ),
-        child: ClipOval(
-          child: SizedBox(
-            width: widget.radius * 2,
-            height: widget.radius * 2,
-            child: (widget.imagePath != null && widget.imagePath!.isNotEmpty && File(widget.imagePath!).existsSync())
-                ? Image.file(File(widget.imagePath!), fit: BoxFit.cover)
-                : CustomPaint(painter: _PatternAvatarPainter(widget.presetIndex, widget.tintIndex, widget.accent)),
-          ),
-        ),
       ),
     );
   }
 }
 
-class _AvatarWingsAndFramePainter extends CustomPainter {
-  final int frameStyle;
-  final Color accent;
-  final double radius;
-  final double flap;
-  _AvatarWingsAndFramePainter({required this.frameStyle, required this.accent, required this.radius, required this.flap});
+class _PureWhiteSymbolPainter extends CustomPainter {
+  final String type;
+  final double phase;
+
+  _PureWhiteSymbolPainter({required this.type, required this.phase});
 
   @override
   void paint(Canvas canvas, Size size) {
-    final c = Offset(size.width / 2, size.height / 2);
-    if (frameStyle == 0) return;
+    final w = size.width;
+    final h = size.height;
+    final c = Offset(w / 2, h / 2);
+    final whitePaint = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.fill;
+    final glowPaint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.32 + phase * 0.2)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4);
 
-    if (frameStyle == 2 || frameStyle == 3 || frameStyle == 7) {
-      final isDarkWing = frameStyle == 3;
-      final mainCol = isDarkWing ? const Color(0xFF1A162B) : Colors.white;
-      final edgeCol = isDarkWing ? accent : (frameStyle == 7 ? const Color(0xFFE0F2FE) : accent.withValues(alpha: 0.75));
-      final lift = (flap - 0.5) * radius * 0.24;
-
-      for (final dir in [-1.0, 1.0]) {
-        for (int layer = 0; layer < 4; layer++) {
-          final span = radius * (1.55 - layer * 0.16);
-          final drop = radius * (layer * 0.24 - 0.35);
-          final wing = Path()
-            ..moveTo(c.dx + dir * radius * 0.85, c.dy + drop * 0.4)
-            ..quadraticBezierTo(
-              c.dx + dir * (radius + span * 0.65),
-              c.dy - radius * 0.85 + lift * (1.0 - layer * 0.15) + drop * 0.3,
-              c.dx + dir * (radius + span),
-              c.dy - radius * 0.25 + lift + drop,
-            )
-            ..quadraticBezierTo(
-              c.dx + dir * (radius + span * 0.55),
-              c.dy + radius * 0.28 + drop,
-              c.dx + dir * radius * 0.82,
-              c.dy + radius * 0.25 + drop * 0.5,
-            )
-            ..close();
-          canvas.drawPath(wing, Paint()..color = edgeCol.withValues(alpha: 0.35)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5));
-          canvas.drawPath(wing, Paint()..color = mainCol.withValues(alpha: 0.94 - layer * 0.08));
-          canvas.drawPath(wing, Paint()..color = edgeCol..style = PaintingStyle.stroke..strokeWidth = 1.2);
+    if (type == 'flame') {
+      final sway = sin(phase * pi) * w * 0.08;
+      final path = Path()
+        ..moveTo(w * 0.5, h * 0.08)
+        ..quadraticBezierTo(w * 0.90 + sway, h * 0.44, w * 0.75, h * 0.86)
+        ..quadraticBezierTo(w * 0.5, h * 0.98, w * 0.25, h * 0.86)
+        ..quadraticBezierTo(w * 0.10 - sway, h * 0.44, w * 0.5, h * 0.08);
+      canvas.drawPath(path, glowPaint);
+      canvas.drawPath(path, whitePaint);
+    } else if (type == 'sun') {
+      final r = w * (0.24 + phase * 0.02);
+      canvas.drawCircle(c, r + 2, glowPaint);
+      canvas.drawCircle(c, r, whitePaint);
+      final ray = Paint()
+        ..color = Colors.white
+        ..strokeWidth = 1.5
+        ..strokeCap = StrokeCap.round;
+      for (int i = 0; i < 8; i++) {
+        final a = i * pi / 4 + phase * 0.25;
+        canvas.drawLine(
+          Offset(c.dx + cos(a) * w * 0.34, c.dy + sin(a) * h * 0.34),
+          Offset(c.dx + cos(a) * w * 0.46, c.dy + sin(a) * h * 0.46),
+          ray,
+        );
+      }
+    } else if (type == 'moon') {
+      final p = Path()
+        ..addOval(Rect.fromCircle(center: c, radius: w * 0.38));
+      final cut = Path()
+        ..addOval(Rect.fromCircle(center: Offset(c.dx + w * 0.16, c.dy - h * 0.12), radius: w * 0.32));
+      final crescent = Path.combine(PathOperation.difference, p, cut);
+      canvas.drawPath(crescent, glowPaint);
+      canvas.drawPath(crescent, whitePaint);
+    } else if (type == 'heart') {
+      final sc = 0.92 + phase * 0.12;
+      canvas.save();
+      canvas.translate(c.dx, c.dy);
+      canvas.scale(sc);
+      canvas.translate(-c.dx, -c.dy);
+      final p = Path()
+        ..moveTo(w * 0.5, h * 0.86)
+        ..cubicTo(w * 0.1, h * 0.6, w * 0.1, h * 0.22, w * 0.5, h * 0.38)
+        ..cubicTo(w * 0.9, h * 0.22, w * 0.9, h * 0.6, w * 0.5, h * 0.86);
+      canvas.drawPath(p, glowPaint);
+      canvas.drawPath(p, whitePaint);
+      canvas.restore();
+    } else {
+      final r1 = w * 0.45;
+      final r2 = w * (0.14 + phase * 0.04);
+      final path = Path();
+      for (int i = 0; i < 8; i++) {
+        final r = i.isEven ? r1 : r2;
+        final a = i * pi / 4 - pi / 2;
+        final pt = Offset(c.dx + cos(a) * r, c.dy + sin(a) * r);
+        if (i == 0) {
+          path.moveTo(pt.dx, pt.dy);
+        } else {
+          path.lineTo(pt.dx, pt.dy);
         }
       }
-    }
-
-    final ringPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = frameStyle == 6 ? 3.2 : 2.2
-      ..shader = SweepGradient(
-        colors: [Colors.white, accent, Colors.white.withValues(alpha: 0.3), accent, Colors.white],
-        transform: GradientRotation(flap * pi),
-      ).createShader(Rect.fromCircle(center: c, radius: radius + 3));
-    canvas.drawCircle(c, radius + 2.5, ringPaint);
-
-    if (frameStyle == 4 || frameStyle == 7) {
-      final crownY = c.dy - radius - 5;
-      final crown = Path()
-        ..moveTo(c.dx - 11, crownY + 4)
-        ..lineTo(c.dx - 7, crownY - 6)
-        ..lineTo(c.dx, crownY + 1)
-        ..lineTo(c.dx + 7, crownY - 6)
-        ..lineTo(c.dx + 11, crownY + 4)
-        ..close();
-      canvas.drawPath(crown, Paint()..color = Colors.white);
-      canvas.drawPath(crown, Paint()..color = accent..style = PaintingStyle.stroke..strokeWidth = 1.2);
+      path.close();
+      canvas.drawPath(path, glowPaint);
+      canvas.drawPath(path, whitePaint);
     }
   }
 
   @override
-  bool shouldRepaint(covariant _AvatarWingsAndFramePainter old) => old.flap != flap || old.frameStyle != frameStyle || old.accent != accent;
-}
-class _PatternAvatarPainter extends CustomPainter {
-  final int preset;
-  final int tint;
-  final Color accent;
-  _PatternAvatarPainter(this.preset, this.tint, this.accent);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const tints = [
-      Color(0xFF9B6BFF), Color(0xFF38BDF8), Color(0xFF34D399), Color(0xFFF43F5E),
-      Color(0xFFFBBF24), Color(0xFFA855F7), Color(0xFF2DD4BF), Color(0xFF6366F1),
-    ];
-    final base = tints[tint % tints.length];
-    final rect = Offset.zero & size;
-    canvas.drawRect(rect, Paint()..shader = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [base, Color.lerp(base, const Color(0xFF0A0912), 0.55)!]).createShader(rect));
-    final p = Paint()..color = Colors.white.withValues(alpha: 0.26)..style = PaintingStyle.stroke..strokeWidth = 1.6;
-    final c = Offset(size.width / 2, size.height / 2);
-    if (preset % 3 == 0) {
-      canvas.drawCircle(c, size.width * 0.28, p);
-      canvas.drawCircle(c, size.width * 0.14, Paint()..color = Colors.white.withValues(alpha: 0.85));
-    } else if (preset % 3 == 1) {
-      canvas.drawRect(Rect.fromCenter(center: c, width: size.width * 0.44, height: size.height * 0.44), p);
-    } else {
-      final path = Path()..moveTo(c.dx, c.dy - size.height * 0.28)..lineTo(c.dx + size.width * 0.26, c.dy)..lineTo(c.dx, c.dy + size.height * 0.28)..lineTo(c.dx - size.width * 0.26, c.dy)..close();
-      canvas.drawPath(path, p);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _PatternAvatarPainter old) => false;
-}
-
-class DaskayLivingBackgroundPainter extends CustomPainter {
-  final int styleIndex;
-  final Color accent;
-  final bool isLight;
-  final double phase;
-  DaskayLivingBackgroundPainter({required this.styleIndex, required this.accent, required this.isLight, required this.phase});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final p = Paint()..color = accent.withValues(alpha: isLight ? 0.12 : 0.16)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 48);
-    final dx = sin(phase * 2 * pi) * size.width * 0.18;
-    final dy = cos(phase * 2 * pi) * size.height * 0.12;
-    canvas.drawCircle(Offset(size.width * 0.28 + dx, size.height * 0.24 + dy), size.width * 0.44, p);
-    canvas.drawCircle(Offset(size.width * 0.76 - dx, size.height * 0.72 - dy), size.width * 0.48, p);
-    if (styleIndex % 2 == 1) {
-      final lineP = Paint()..color = accent.withValues(alpha: 0.06)..strokeWidth = 1;
-      for (double x = 0; x < size.width; x += 36) {
-        canvas.drawLine(Offset(x, 0), Offset(x, size.height), lineP);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant DaskayLivingBackgroundPainter old) => old.phase != phase || old.accent != accent || old.styleIndex != styleIndex;
-}
-class DaskayStickerSpec {
-  final String id;
-  final String pack;
-  final String title;
-  final Color primary;
-  final Color hair;
-  final String accessory; // 'angel', 'hoodie', 'blue_hair', 'rock', 'headphones', 'visor', 'crown', 'cat'
-  const DaskayStickerSpec(this.id, this.pack, this.title, this.primary, this.hair, this.accessory);
-}
-
-const List<DaskayStickerSpec> daskayBuiltInStickers = [
-  DaskayStickerSpec('crew_1', 'Daskay Crew', 'Ангел', Color(0xFFE0F2FE), Color(0xFFF8FAFC), 'angel'),
-  DaskayStickerSpec('crew_2', 'Daskay Crew', 'Худи', Color(0xFF9B6BFF), Color(0xFF1E1B2E), 'hoodie'),
-  DaskayStickerSpec('crew_3', 'Daskay Crew', 'Неон-блю', Color(0xFF38BDF8), Color(0xFF0EA5E9), 'blue_hair'),
-  DaskayStickerSpec('crew_4', 'Daskay Crew', 'Рок-вайб', Color(0xFFF43F5E), Color(0xFF111827), 'rock'),
-  DaskayStickerSpec('kai_1', 'Кай и Луна', 'Привет', Color(0xFFA855F7), Color(0xFF312E81), 'headphones'),
-  DaskayStickerSpec('kai_2', 'Кай и Луна', 'Чилл', Color(0xFF34D399), Color(0xFF064E3B), 'hoodie'),
-  DaskayStickerSpec('kai_3', 'Кай и Луна', 'Уют', Color(0xFFF472B6), Color(0xFF831843), 'cat'),
-  DaskayStickerSpec('kai_4', 'Кай и Луна', 'Свет', Color(0xFFFBBF24), Color(0xFF78350F), 'angel'),
-  DaskayStickerSpec('tok_1', 'Ночной Токио', 'Кибер', Color(0xFF22D3EE), Color(0xFF0F172A), 'visor'),
-  DaskayStickerSpec('tok_2', 'Ночной Токио', 'Легенда', Color(0xFFFACC15), Color(0xFF1E1B4B), 'crown'),
-  DaskayStickerSpec('tok_3', 'Ночной Токио', 'Драйв', Color(0xFFFB7185), Color(0xFF18181B), 'rock'),
-  DaskayStickerSpec('tok_4', 'Ночной Токио', 'Бит', Color(0xFF818CF8), Color(0xFF1E1B4B), 'headphones'),
-];
-
-class DaskayStickerArt extends StatelessWidget {
-  final String stickerId;
-  final double size;
-  const DaskayStickerArt({super.key, required this.stickerId, this.size = 96});
-
-  @override
-  Widget build(BuildContext context) {
-    if (stickerId.startsWith('file:') && File(stickerId.substring(5)).existsSync()) {
-      return Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: Colors.white, width: 3),
-          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.45), blurRadius: 10, offset: const Offset(0, 4))],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(19),
-          child: Image.file(File(stickerId.substring(5)), fit: BoxFit.cover),
-        ),
-      );
-    }
-    final spec = daskayBuiltInStickers.firstWhere((s) => s.id == stickerId, orElse: () => daskayBuiltInStickers.first);
-    return SizedBox(
-      width: size,
-      height: size,
-      child: CustomPaint(painter: _CharacterStickerPainter(spec)),
-    );
-  }
-}
-
-class _CharacterStickerPainter extends CustomPainter {
-  final DaskayStickerSpec spec;
-  _CharacterStickerPainter(this.spec);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final c = Offset(size.width / 2, size.height * 0.54);
-    final r = size.width * 0.34;
-
-    canvas.drawCircle(c + const Offset(0, 4), r + 6, Paint()..color = Colors.black.withValues(alpha: 0.42)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7));
-    canvas.drawCircle(c, r + 5, Paint()..color = Colors.white);
-
-    if (spec.accessory == 'angel') {
-      for (final d in [-1.0, 1.0]) {
-        final w = Path()
-          ..moveTo(c.dx + d * r * 0.7, c.dy)
-          ..quadraticBezierTo(c.dx + d * r * 1.45, c.dy - r * 0.75, c.dx + d * r * 1.35, c.dy + r * 0.25)
-          ..close();
-        canvas.drawPath(w, Paint()..color = Colors.white);
-      }
-      canvas.drawOval(Rect.fromCenter(center: Offset(c.dx, c.dy - r * 1.18), width: r * 0.9, height: r * 0.24), Paint()..color = const Color(0xFFFDE047)..style = PaintingStyle.stroke..strokeWidth = 3);
-    }
-
-    canvas.drawCircle(c, r, Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [spec.primary, Color.lerp(spec.primary, const Color(0xFF0A0912), 0.45)!]).createShader(Rect.fromCircle(center: c, radius: r)));
-    canvas.drawCircle(Offset(c.dx, c.dy + r * 0.08), r * 0.64, Paint()..color = const Color(0xFFFFE4D6));
-
-    final hairPath = Path()
-      ..moveTo(c.dx - r * 0.72, c.dy)
-      ..quadraticBezierTo(c.dx, c.dy - r * 0.95, c.dx + r * 0.72, c.dy)
-      ..lineTo(c.dx + r * 0.35, c.dy - r * 0.15)
-      ..lineTo(c.dx, c.dy + r * 0.04)
-      ..lineTo(c.dx - r * 0.35, c.dy - r * 0.15)
-      ..close();
-    canvas.drawPath(hairPath, Paint()..color = spec.hair);
-
-    if (spec.accessory == 'visor') {
-      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(c.dx, c.dy + r * 0.12), width: r * 1.15, height: r * 0.34), const Radius.circular(8)), Paint()..color = const Color(0xFF22D3EE));
-    } else {
-      for (final d in [-1.0, 1.0]) {
-        final eye = Offset(c.dx + d * r * 0.26, c.dy + r * 0.14);
-        canvas.drawCircle(eye, r * 0.12, Paint()..color = const Color(0xFF0F172A));
-        canvas.drawCircle(eye + const Offset(-1.5, -1.5), r * 0.045, Paint()..color = Colors.white);
-      }
-    }
-
-    if (spec.accessory == 'headphones') {
-      canvas.drawArc(Rect.fromCircle(center: c, radius: r * 0.86), pi, pi, false, Paint()..color = Colors.white..style = PaintingStyle.stroke..strokeWidth = 4);
-    } else if (spec.accessory == 'crown') {
-      final cr = Path()..moveTo(c.dx - 14, c.dy - r * 0.78)..lineTo(c.dx - 8, c.dy - r * 1.12)..lineTo(c.dx, c.dy - r * 0.85)..lineTo(c.dx + 8, c.dy - r * 1.12)..lineTo(c.dx + 14, c.dy - r * 0.78)..close();
-      canvas.drawPath(cr, Paint()..color = const Color(0xFFFACC15));
-    } else if (spec.accessory == 'rock') {
-      canvas.drawLine(Offset(c.dx - r * 0.8, c.dy + r * 0.75), Offset(c.dx + r * 0.85, c.dy - r * 0.25), Paint()..color = const Color(0xFFF43F5E)..strokeWidth = 4..strokeCap = StrokeCap.round);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _CharacterStickerPainter old) => false;
+  bool shouldRepaint(covariant _PureWhiteSymbolPainter old) => old.type != type || old.phase != phase;
 }
 
 class LiquidGlassShatterPainter extends CustomPainter {
   final double progress;
   final Color accent;
+
   LiquidGlassShatterPainter({required this.progress, required this.accent});
 
   @override
   void paint(Canvas canvas, Size size) {
     if (progress <= 0.0 || progress >= 1.0) return;
-    final c = Offset(size.width / 2, size.height * 0.45);
     final fade = (1.0 - progress).clamp(0.0, 1.0);
-
-    canvas.drawCircle(
-      c,
-      size.width * 0.95 * progress,
-      Paint()
-        ..color = Colors.white.withValues(alpha: fade * 0.45)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 4.5 * fade,
-    );
-
     final rnd = Random(77);
-    for (int i = 0; i < 48; i++) {
-      final angle = (i / 48) * 2 * pi + (rnd.nextDouble() - 0.5) * 0.25;
-      final speed = 130.0 + rnd.nextDouble() * 340.0;
-      final gravity = 320.0 * progress * progress;
-      final dist = speed * progress;
-      final pos = Offset(c.dx + cos(angle) * dist, c.dy + sin(angle) * dist + gravity);
-      final spin = cos(progress * (5 + i % 6) + i);
-      final sz = (10.0 + (i % 4) * 5.0) * (1.0 - progress * 0.35);
+
+    final flash = Paint()
+      ..color = Colors.white.withValues(alpha: (1.0 - (progress * 3.5).clamp(0.0, 1.0)) * 0.32);
+    canvas.drawRect(Offset.zero & size, flash);
+
+    for (int i = 0; i < 34; i++) {
+      final ox = rnd.nextDouble() * size.width;
+      final oy = rnd.nextDouble() * size.height * 0.82;
+      final vx = (ox - size.width * 0.5) * 0.65 * progress + (rnd.nextDouble() - 0.5) * 70 * progress;
+      final vy = 320 * progress * progress - (rnd.nextDouble() * 90) * progress;
+      final rot = progress * (rnd.nextDouble() - 0.5) * 5.2;
+      final sz = 16.0 + rnd.nextDouble() * 34.0;
 
       canvas.save();
-      canvas.translate(pos.dx, pos.dy);
-      canvas.rotate(angle + progress * 4.5);
-      canvas.scale(spin.abs().clamp(0.22, 1.0), 1.0);
+      canvas.translate(ox + vx, oy + vy);
+      canvas.rotate(rot);
+
+class LiquidGlassShatterPainter extends CustomPainter {
+  final double progress;
+  final Color accent;
+
+  LiquidGlassShatterPainter({required this.progress, required this.accent});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (progress <= 0.0 || progress >= 1.0) return;
+    final fade = (1.0 - progress).clamp(0.0, 1.0);
+    final rnd = Random(77);
+
+    final flash = Paint()
+      ..color = Colors.white.withValues(alpha: (1.0 - (progress * 3.5).clamp(0.0, 1.0)) * 0.32);
+    canvas.drawRect(Offset.zero & size, flash);
+
+    for (int i = 0; i < 34; i++) {
+      final ox = rnd.nextDouble() * size.width;
+      final oy = rnd.nextDouble() * size.height * 0.82;
+      final vx = (ox - size.width * 0.5) * 0.65 * progress + (rnd.nextDouble() - 0.5) * 70 * progress;
+      final vy = 320 * progress * progress - (rnd.nextDouble() * 90) * progress;
+      final rot = progress * (rnd.nextDouble() - 0.5) * 5.2;
+      final sz = 16.0 + rnd.nextDouble() * 34.0;
+
+      canvas.save();
+      canvas.translate(ox + vx, oy + vy);
+      canvas.rotate(rot);
 
       final shard = Path()
-        ..moveTo(0, -sz)
-        ..lineTo(sz * 0.85, sz * 0.2)
-        ..lineTo(0, sz * 0.9)
-        ..lineTo(-sz * 0.75, -sz * 0.1)
+        ..moveTo(-sz * 0.5, -sz * 0.35)
+        ..lineTo(sz * 0.55, -sz * 0.15)
+        ..lineTo(sz * 0.15, sz * 0.52)
+        ..lineTo(-sz * 0.42, sz * 0.25)
         ..close();
 
-      canvas.drawPath(shard, Paint()..color = (i.isEven ? Colors.white : accent).withValues(alpha: fade * 0.72));
-      canvas.drawPath(shard, Paint()..color = Colors.white.withValues(alpha: fade * 0.9)..style = PaintingStyle.stroke..strokeWidth = 1.2);
+      final bodyPaint = Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.white.withValues(alpha: fade * 0.42),
+            accent.withValues(alpha: fade * 0.28),
+            Colors.white.withValues(alpha: fade * 0.10),
+          ],
+        ).createShader(Rect.fromCircle(center: Offset.zero, radius: sz));
+
+      final edgePaint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.35
+        ..color = Colors.white.withValues(alpha: fade * 0.88);
+
+      canvas.drawPath(shard, bodyPaint);
+      canvas.drawPath(shard, edgePaint);
       canvas.restore();
     }
   }
@@ -700,6 +555,227 @@ class LiquidGlassShatterPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant LiquidGlassShatterPainter old) => old.progress != progress;
 }
+class DaskayStickerPackLoader {
+  static Future<Map<String, List<String>>> loadPacks() async {
+    try {
+      final manifestStr = await rootBundle.loadString('AssetManifest.json');
+      final Map<String, dynamic> manifest = jsonDecode(manifestStr);
+      final all = manifest.keys
+          .where((k) => k.startsWith('assets/stickers/') &&
+              (k.toLowerCase().endsWith('.png') || k.toLowerCase().endsWith('.webp') || k.toLowerCase().endsWith('.jpg')))
+          .toList()
+        ..sort();
+
+      final p1 = all.where((k) => k.contains('sheet1_')).toList();
+      final p2 = all.where((k) => k.contains('sheet3_')).toList();
+      final p3 = all.where((k) => k.contains('sheet4_')).toList();
+      final p4 = all.where((k) => k.contains('sheet5_')).toList();
+      final p5 = all.where((k) => !k.contains('sheet1_') && !k.contains('sheet3_') && !k.contains('sheet4_') && !k.contains('sheet5_')).toList();
+
+      return {
+        'Пак 1': p1.isNotEmpty ? p1 : all.take(16).toList(),
+        'Пак 2': p2,
+        'Пак 3': p3,
+        'Пак 4': p4,
+        'Пак 5': p5,
+      };
+    } catch (_) {
+      return {'Пак 1': []};
+    }
+  }
+}
+
+class DaskayStickerArt extends StatelessWidget {
+  final String stickerId;
+  final double size;
+
+  const DaskayStickerArt({super.key, required this.stickerId, this.size = 116});
+
+  @override
+  Widget build(BuildContext context) {
+    if (stickerId.startsWith('assets/')) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(18),
+        child: Image.asset(stickerId, width: size, height: size, fit: BoxFit.contain),
+      );
+    }
+    if (File(stickerId).existsSync()) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(18),
+        child: Image.file(File(stickerId), width: size, height: size, fit: BoxFit.cover),
+      );
+    }
+    return DaskayLiveSymbol(symbolType: 'star', color: Colors.white, size: size * 0.45);
+  }
+}
+
+void openStickerStudioSheet({
+  required BuildContext context,
+  required Color accent,
+  required bool isRu,
+  required List<String> customStickerPaths,
+  required ValueChanged<String> onAddCustomSticker,
+  required void Function(String payload, bool isLive) onSelectItem,
+  int animDurationMs = 360,
+}) {
+  int selectedTab = 0;
+  final liveSymbols = ['flame', 'star', 'heart', 'crystal', 'sun', 'moon'];
+
+  showGeneralDialog(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'Stickers',
+    barrierColor: Colors.black54,
+    transitionDuration: Duration(milliseconds: animDurationMs),
+    transitionBuilder: (_, anim, __, child) {
+      final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutQuart);
+      return FadeTransition(
+        opacity: curved,
+        child: SlideTransition(
+          position: Tween<Offset>(begin: const Offset(0, 0.22), end: Offset.zero).animate(curved),
+          child: child,
+        ),
+      );
+    },
+    pageBuilder: (ctx, _, __) => Align(
+      alignment: Alignment.bottomCenter,
+      child: Material(
+        color: Colors.transparent,
+        child: FutureBuilder<Map<String, List<String>>>(
+          future: DaskayStickerPackLoader.loadPacks(),
+          builder: (ctx, snap) {
+            final packs = snap.data ?? {'Пак 1': <String>[]};
+            final packNames = [...packs.keys.where((k) => packs[k]!.isNotEmpty), isRu ? 'Свои' : 'Custom'];
+
+            return StatefulBuilder(
+              builder: (ctx, setLocal) {
+                final isCustomTab = selectedTab >= packNames.length - 1;
+                final currentList = isCustomTab
+                    ? customStickerPaths
+                    : (packs[packNames[selectedTab]] ?? <String>[]);
+
+                return Container(
+                  height: MediaQuery.of(ctx).size.height * 0.56,
+                  margin: const EdgeInsets.fromLTRB(10, 0, 10, 12),
+                  child: DaskayGlassBox(
+                    accent: accent,
+                    radius: 28,
+                    blurSigma: 24,
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(isRu ? 'Стикеры Daskay' : 'Daskay Stickers',
+                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+                            DaskayButton(
+                              accent: accent,
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                              onTap: () async {
+                                final f = await ImagePicker().pickImage(source: ImageSource.gallery);
+                                if (f == null) return;
+                                final dir = await getApplicationDocumentsDirectory();
+                                final saved = await File(f.path).copy('${dir.path}/stk_${DateTime.now().millisecondsSinceEpoch}.png');
+                                onAddCustomSticker(saved.path);
+                                setLocal(() => selectedTab = packNames.length - 1);
+                              },
+                              child: Text(isRu ? '+ Из галереи' : '+ Gallery', style: const TextStyle(fontSize: 11)),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          height: 34,
+                          child: ListView.builder(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: packNames.length,
+                            itemBuilder: (_, i) => Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: DaskayButton(
+                                accent: accent,
+                                primary: selectedTab == i,
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                onTap: () => setLocal(() => selectedTab = i),
+                                child: Text(packNames[i], style: const TextStyle(fontSize: 11)),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          height: 44,
+                          child: ListView(
+                            scrollDirection: Axis.horizontal,
+                            children: liveSymbols.map((sym) => GestureDetector(
+                              onTap: () {
+                                Navigator.pop(ctx);
+                                onSelectItem(sym, true);
+                              },
+                              child: Container(
+                                width: 44,
+                                height: 44,
+                                margin: const EdgeInsets.only(right: 8),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.07),
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+                                ),
+                                child: Center(child: DaskayLiveSymbol(symbolType: sym, size: 22)),
+                              ),
+                            )).toList(),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Expanded(
+                          child: currentList.isEmpty
+                              ? Center(
+                                  child: Text(
+                                    isRu ? 'Добавьте свои стикеры из галереи' : 'Add stickers from gallery',
+                                    style: const TextStyle(color: Colors.white54, fontSize: 12),
+                                  ),
+                                )
+                              : GridView.builder(
+                                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: 4,
+                                    mainAxisSpacing: 10,
+                                    crossAxisSpacing: 10,
+                                  ),
+                                  itemCount: currentList.length,
+                                  itemBuilder: (_, i) {
+                                    final item = currentList[i];
+                                    return GestureDetector(
+                                      onTap: () {
+                                        Navigator.pop(ctx);
+                                        onSelectItem(item, false);
+                                      },
+                                      child: Container(
+                                        padding: const EdgeInsets.all(6),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white.withValues(alpha: 0.05),
+                                          borderRadius: BorderRadius.circular(16),
+                                          border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+                                        ),
+                                        child: DaskayStickerArt(stickerId: item, size: 64),
+                                      ),
+                                    );
+                                  },
+                                ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            );
+          },
+        ),
+      ),
+    ),
+  );
+}
+
 class RewardsTab extends StatelessWidget {
   final Color topColor;
   final bool isLight;
@@ -708,7 +784,6 @@ class RewardsTab extends StatelessWidget {
   final int totalWords;
   final int totalCalls;
   final bool isRu;
-  final bool isOrigin;
   final List<String> unlockedBadges;
   final String activeBadge;
   final ValueChanged<String> onSelectActiveBadge;
@@ -722,7 +797,6 @@ class RewardsTab extends StatelessWidget {
     required this.totalWords,
     required this.totalCalls,
     required this.isRu,
-    required this.isOrigin,
     required this.unlockedBadges,
     required this.activeBadge,
     required this.onSelectActiveBadge,
@@ -730,75 +804,78 @@ class RewardsTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final txt = isLight ? const Color(0xFF11131C) : Colors.white;
+    final txt = isLight ? const Color(0xFF0F172A) : Colors.white;
     final items = [
-      ('first_word', isRu ? 'Первый шаг' : 'First Step', isRu ? '5+ сообщений в диалогах' : '5+ messages', totalMessages >= 5 || unlockedBadges.contains('first_word'), 'star'),
-      ('word_master_70', isRu ? 'Мастер слова' : 'Word Master', isRu ? '70+ переведённых слов' : '70+ translated words', totalWords >= 70 || unlockedBadges.contains('word_master_70'), 'flame'),
-      ('celestial_architect', isRu ? 'Небесный архитектор' : 'Celestial Architect', isRu ? '300+ слов и живых диалогов' : '300+ words', totalWords >= 300 || unlockedBadges.contains('celestial_architect'), 'crystal'),
-      ('origin_creator', 'ORIGIN', isRu ? 'Создатель архитектуры Daskay' : 'Daskay Architecture Creator', isOrigin, 'crystal'),
+      ('first_word', isRu ? 'Первое слово' : 'First Word', 'star', totalMessages >= 1),
+      ('polyglot', isRu ? 'Полиглот 50' : 'Polyglot 50', 'crystal', totalWords >= 50),
+      ('voice_soul', isRu ? 'Живой эфир' : 'Live Voice', 'sun', totalCalls >= 1),
+      ('streak_pro', isRu ? 'Огонь общения' : 'Chat Flame', 'flame', totalMessages >= 15),
     ];
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 108),
+      padding: const EdgeInsets.fromLTRB(18, 10, 18, 110),
       children: [
         DaskayGlassBox(
           accent: topColor,
           isLight: isLight,
           surfaceMaterial: surfaceMaterial,
-          glow: true,
+          radius: 26,
+          padding: const EdgeInsets.all(20),
           child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
-              DaskayLiveSymbol(symbolType: 'crystal', color: topColor, size: 30),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(isRu ? 'Артефакты Daskay' : 'Daskay Artifacts', style: TextStyle(color: txt, fontSize: 18, fontWeight: FontWeight.bold)),
-                    Text(isRu ? 'Слов: $totalWords • Сообщений: $totalMessages' : 'Words: $totalWords • Messages: $totalMessages', style: TextStyle(color: txt.withValues(alpha: 0.6), fontSize: 12)),
-                  ],
-                ),
-              ),
+              _statCol('$totalMessages', isRu ? 'Сообщений' : 'Messages', txt, topColor),
+              _statCol('$totalWords', isRu ? 'Слов' : 'Words', txt, topColor),
+              _statCol('$totalCalls', isRu ? 'Звонков' : 'Calls', txt, topColor),
             ],
           ),
         ),
-        const SizedBox(height: 12),
-        ...items.map((b) {
-          final unlocked = b.$4;
-          final equipped = activeBadge == b.$1;
-          return DaskayGlassBox(
-            accent: topColor,
-            isLight: isLight,
-            surfaceMaterial: surfaceMaterial,
-            glow: equipped,
-            margin: const EdgeInsets.only(bottom: 10),
-            child: Row(
-              children: [
-                DaskayLiveSymbol(symbolType: b.$5, color: unlocked ? topColor : txt.withValues(alpha: 0.25), size: 24),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(b.$2, style: TextStyle(color: txt, fontWeight: FontWeight.bold, fontSize: 14)),
-                      Text(b.$3, style: TextStyle(color: txt.withValues(alpha: 0.6), fontSize: 11)),
-                    ],
+        const SizedBox(height: 16),
+        ...items.map((it) {
+          final unlocked = it.$4 || unlockedBadges.contains(it.$1);
+          final selected = activeBadge == it.$1;
+          return GestureDetector(
+            onTap: unlocked ? () => onSelectActiveBadge(it.$1) : null,
+            child: DaskayGlassBox(
+              accent: topColor,
+              isLight: isLight,
+              surfaceMaterial: surfaceMaterial,
+              glow: selected,
+              radius: 22,
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
+              child: Row(
+                children: [
+                  DaskayLiveSymbol(symbolType: it.$3, size: 22),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Text(
+                      it.$2,
+                      style: TextStyle(
+                        color: unlocked ? txt : txt.withValues(alpha: 0.4),
+                        fontWeight: FontWeight.w600,
+                        fontSize: 15,
+                      ),
+                    ),
                   ),
-                ),
-                if (unlocked)
-                  DaskayButton(
-                    accent: topColor,
-                    primary: !equipped,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                    onTap: () => onSelectActiveBadge(equipped ? '' : b.$1),
-                    child: Text(equipped ? (isRu ? 'Надет' : 'Equipped') : (isRu ? 'Надеть' : 'Equip'), style: const TextStyle(fontSize: 11)),
-                  ),
-              ],
+                  if (selected)
+                    Text(isRu ? 'Активен' : 'Active', style: TextStyle(color: topColor, fontSize: 12, fontWeight: FontWeight.bold)),
+                ],
+              ),
             ),
           );
         }),
       ],
     );
   }
-}
 
+  Widget _statCol(String val, String label, Color txt, Color accent) {
+    return Column(
+      children: [
+        Text(val, style: TextStyle(color: accent, fontSize: 22, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 4),
+        Text(label, style: TextStyle(color: txt.withValues(alpha: 0.65), fontSize: 12)),
+      ],
+    );
+  }
+}
