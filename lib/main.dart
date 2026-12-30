@@ -172,7 +172,7 @@ class _DaskayHomeScreenState extends State<DaskayHomeScreen> with TickerProvider
   Future<String> _translateText(String txt, bool isEn) async {
     final sl = isEn ? 'en' : 'ru';
     final tl = isEn ? 'ru' : 'en';
-    final cached = await DaskayServices.getCachedTranslation(txt, sl, tl);
+    final cached = await DaskayServices.getCachedTranslation(txt);
     if (cached != null && cached.isNotEmpty) return cached;
     final res = await DaskayServices.translateGoogle(txt, sl, tl);
     return res ?? txt;
