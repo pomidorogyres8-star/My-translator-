@@ -3,453 +3,403 @@ import 'package:flutter/material.dart';
 import 'models.dart';
 import 'stickers_rewards.dart';
 
-class DictLessonCard {
-  final String level; // 'basic', 'chat', 'slang'
-  final String en;
-  final String transcription;
-  final String ru;
-  final String hint;
-  final String exampleEn;
-  final String exampleRu;
-
-  const DictLessonCard({
-    required this.level,
-    required this.en,
-    required this.transcription,
-    required this.ru,
-    required this.hint,
-    required this.exampleEn,
-    required this.exampleRu,
-  });
-}
-
-const List<DictLessonCard> daskayCurriculum = [
-  DictLessonCard(level: 'basic', en: 'Hello / Hey there', transcription: '[хэ-ло́у / хэй зэр]', ru: 'Привет / Приветствую', hint: 'Базовое приветствие на каждый день', exampleEn: 'Hey there, glad to see you!', exampleRu: 'Привет, рад тебя видеть!'),
-  DictLessonCard(level: 'basic', en: 'Thank you so much', transcription: '[сэнк ю со́у мач]', ru: 'Огромное спасибо', hint: 'Усиливает обычное «Thank you»', exampleEn: 'Thank you so much for your help.', exampleRu: 'Огромное спасибо за твою помощь.'),
-  DictLessonCard(level: 'basic', en: 'Excuse me / Sorry', transcription: '[икс-кью́з ми / со́ри]', ru: 'Извините / Прости', hint: 'Excuse me — привлечь внимание, Sorry — извиниться', exampleEn: 'Excuse me, where is the exit?', exampleRu: 'Извините, где выход?'),
-  DictLessonCard(level: 'basic', en: 'Water / Coffee', transcription: '[во́тэр / ко́фи]', ru: 'Вода / Кофе', hint: 'Самые частые слова в кафе и дороге', exampleEn: 'Can I get a cup of coffee, please?', exampleRu: 'Можно мне чашку кофе, пожалуйста?'),
-  DictLessonCard(level: 'basic', en: 'Time / Today / Tomorrow', transcription: '[тайм / ту-дэ́й / ту-мо́роу]', ru: 'Время / Сегодня / Завтра', hint: 'Три главных слова для планов', exampleEn: 'See you tomorrow at the same time.', exampleRu: 'Увидимся завтра в то же время.'),
-  DictLessonCard(level: 'basic', en: 'I understand / Got it', transcription: '[ай ан-дэр-стэ́нд / гот ит]', ru: 'Я понимаю / Понял', hint: 'Короткое «Got it» звучит очень естественно', exampleEn: 'Got it, I will do it right now.', exampleRu: 'Понял, сделаю прямо сейчас.'),
-  DictLessonCard(level: 'basic', en: 'How much is it?', transcription: '[ха́у мач из ит]', ru: 'Сколько это стоит?', hint: 'Используй в любом магазине или такси', exampleEn: 'How much is this jacket?', exampleRu: 'Сколько стоит эта куртка?'),
-  DictLessonCard(level: 'basic', en: 'Help me please', transcription: '[хэлп ми плиз]', ru: 'Помоги мне, пожалуйста', hint: 'Прямая и вежливая просьба о помощи', exampleEn: 'Could you help me with this bag?', exampleRu: 'Не мог бы ты помочь мне с этой сумкой?'),
-  DictLessonCard(level: 'chat', en: 'What have you been up to?', transcription: '[вот хэв ю бин ап ту]', ru: 'Чем занимался в последнее время?', hint: 'Лучше, чем школьное «How are you»', exampleEn: 'Long time no see! What have you been up to?', exampleRu: 'Давно не виделись! Чем занимался?'),
-  DictLessonCard(level: 'chat', en: 'Sounds like a plan!', transcription: '[са́ундз лайк э плэн]', ru: 'Отличный план, договорились!', hint: 'Идеальный ответ, когда согласен на встречу', exampleEn: 'Meet at seven? Sounds like a plan!', exampleRu: 'Встретимся в семь? Договорились!'),
-  DictLessonCard(level: 'chat', en: 'Take your time', transcription: '[тэйк ёр тайм]', ru: 'Не торопись, делай спокойно', hint: 'Означает «у тебя есть время, не спеши»', exampleEn: 'No rush at all, take your time.', exampleRu: 'Вообще без спешки, не торопись.'),
-  DictLessonCard(level: 'chat', en: 'It makes sense', transcription: '[ит мэйкс сэнс]', ru: 'В этом есть смысл / Логично', hint: 'Говори, когда объяснение собеседника понятно', exampleEn: 'Yeah, that actually makes total sense.', exampleRu: 'Да, в этом действительно есть полный смысл.'),
-  DictLessonCard(level: 'chat', en: 'I am on my way', transcription: '[ай эм он май вэй]', ru: 'Я уже в пути / Выезжаю', hint: 'В переписке часто пишут сокращённо OMW', exampleEn: 'Wait five minutes, I am on my way.', exampleRu: 'Подожди пять минут, я уже еду.'),
-  DictLessonCard(level: 'chat', en: 'Let me know when you are free', transcription: '[лэт ми но́у вэн ю ар фри]', ru: 'Дай знать, когда освободишься', hint: 'Мягкий способ договориться о созвоне', exampleEn: 'Let me know when you are free to talk.', exampleRu: 'Дай знать, когда сможешь поговорить.'),
-  DictLessonCard(level: 'slang', en: 'No big deal', transcription: '[но́у биг дил]', ru: 'Ничего страшного / Пустяки', hint: 'Говорят в ответ на извинения или благодарность', exampleEn: 'Don’t worry about it, no big deal!', exampleRu: 'Не переживай из-за этого, пустяки!'),
-  DictLessonCard(level: 'slang', en: 'On the same page', transcription: '[он зэ сэйм пэйдж]', ru: 'На одной волне / Понимаем друг друга', hint: 'Буквально «на одной странице»', exampleEn: 'Glad we are on the same page here.', exampleRu: 'Рад, что мы здесь на одной волне.'),
-  DictLessonCard(level: 'slang', en: 'Breathtaking', transcription: '[брэ́т-тэйкинг]', ru: 'Захватывающий дух / Невероятный', hint: 'Про вид, музыку или мощный дизайн', exampleEn: 'The night view from the roof is breathtaking.', exampleRu: 'Ночной вид с крыши просто захватывает дух.'),
-  DictLessonCard(level: 'slang', en: 'Nail it', transcription: '[нэйл ит]', ru: 'Сделать блестяще / Попасть в точку', hint: 'Похвала за крутой результат', exampleEn: 'You totally nailed that presentation!', exampleRu: 'Ты просто блестяще провёл презентацию!'),
-  DictLessonCard(level: 'slang', en: 'Vibe check', transcription: '[вайб чэк]', ru: 'Проверка атмосферы и настроения', hint: 'Популярный молодёжный сленг', exampleEn: 'This new track passes the vibe check.', exampleRu: 'Этот новый трек точно попадает в вайб.'),
-  DictLessonCard(level: 'slang', en: 'Keep me posted', transcription: '[кип ми по́устид]', ru: 'Держи меня в курсе', hint: 'Просьба сообщать новости по делу', exampleEn: 'Keep me posted on how the launch goes.', exampleRu: 'Держи меня в курсе, как идёт запуск.'),
-];
-class DictTab extends StatefulWidget {
-  final Color topColor;
+class DaskayDictionaryBookTab extends StatefulWidget {
+  final List<ChatMessage> pinnedWords;
+  final Color accent;
   final bool isLight;
-  final int surfaceMaterial;
-  final List<ChatMessage> favorites;
-  final String notes;
-  final int totalMessages;
-  final int totalWords;
-  final bool isRu;
-  final Function(String text, bool isEn) onSpeak;
-  final ValueChanged<String> onRemoveFavorite;
-  final ValueChanged<String> onSaveNotes;
+  final int streakDays;
+  final ValueChanged<String> onSpeak;
+  final ValueChanged<ChatMessage> onRemoveWord;
+  final void Function(String orig, String trans, bool isEn) onAddManualWord;
+  final VoidCallback onLessonCompleted;
 
-  const DictTab({
+  const DaskayDictionaryBookTab({
     super.key,
-    required this.topColor,
+    required this.pinnedWords,
+    required this.accent,
     required this.isLight,
-    required this.surfaceMaterial,
-    required this.favorites,
-    required this.notes,
-    required this.totalMessages,
-    required this.totalWords,
-    required this.isRu,
+    required this.streakDays,
     required this.onSpeak,
-    required this.onRemoveFavorite,
-    required this.onSaveNotes,
+    required this.onRemoveWord,
+    required this.onAddManualWord,
+    required this.onLessonCompleted,
   });
 
   @override
-  State<DictTab> createState() => _DictTabState();
+  State<DaskayDictionaryBookTab> createState() => _DaskayDictionaryBookTabState();
 }
 
-class _DictTabState extends State<DictTab> {
-  int _mode = 0; // 0: Самоучитель, 1: Тренажёр (Тест + Сборка фраз), 2: Избранное и Заметки
-  String _levelFilter = 'all';
-  final Set<int> _revealedHints = {};
-  final Set<String> _learnedWords = {};
-  int _quizIndex = 0;
-  int _quizScore = 0;
-  int _quizSubMode = 0; // 0: 4 варианта, 1: Сборка фразы по словам
-  final List<String> _builtPhrase = [];
-  late TextEditingController _notesCtrl;
+class _DaskayDictionaryBookTabState extends State<DaskayDictionaryBookTab> {
+  bool _bookOpened = false;
+  int _pageIndex = 0;
+  int _trainMode = 0; // 0 = Страницы, 1 = Карточки, 2 = Спринт-тест, 3 = Собери фразу
+  int _cardIdx = 0;
+  bool _cardFlipped = false;
+  int _quizIdx = 0;
+  int _xpEarned = 0;
 
-  @override
-  void initState() {
-    super.initState();
-    _notesCtrl = TextEditingController(text: widget.notes);
-  }
+  static const List<(String, String)> _starterWords = [
+    ('Beyond the horizon', 'За горизонтом'),
+    ('Keep the rhythm', 'Держи ритм'),
+    ('Liquid clarity', 'Жидкая чистота'),
+    ('Midnight resonance', 'Ночной резонанс'),
+    ('Stay fearless', 'Оставайся бесстрашным'),
+    ('Crystal silence', 'Кристальная тишина'),
+  ];
 
-  @override
-  void dispose() {
-    _notesCtrl.dispose();
-    super.dispose();
+  List<(String, String, ChatMessage?)> get _allEntries {
+    final list = <(String, String, ChatMessage?)>[];
+    for (final m in widget.pinnedWords) {
+      list.add((m.orig, m.trans, m));
+    }
+    for (final s in _starterWords) {
+      list.add((s.$1, s.$2, null));
+    }
+    return list;
   }
 
   @override
   Widget build(BuildContext context) {
-    final txt = widget.isLight ? const Color(0xFF11131C) : Colors.white;
-    final filtered = _levelFilter == 'all'
-        ? daskayCurriculum
-        : daskayCurriculum.where((c) => c.level == _levelFilter).toList();
-
-    final rank = widget.totalWords >= 250
-        ? (widget.isRu ? 'Носитель' : 'Native')
-        : (widget.totalWords >= 80
-            ? (widget.isRu ? 'Полиглот' : 'Polyglot')
-            : (widget.isRu ? 'Собеседник' : 'Explorer'));
-
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 108),
-      children: [
-        DaskayGlassBox(
-          accent: widget.topColor,
-          isLight: widget.isLight,
-          surfaceMaterial: widget.surfaceMaterial,
-          glow: true,
-          child: Row(
-            children: [
-              DaskayLiveSymbol(symbolType: 'star', color: widget.topColor, size: 28),
-              const SizedBox(width: 12),
-              Expanded(
+    final textCol = widget.isLight ? const Color(0xFF0F172A) : Colors.white;
+    if (!_bookOpened) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(28, 100, 28, 120),
+          child: GestureDetector(
+            onTap: () => setState(() => _bookOpened = true),
+            child: DaskayGlassBox(
+              accent: widget.accent,
+              isLight: widget.isLight,
+              radius: 28,
+              glow: true,
+              padding: const EdgeInsets.all(24),
+              child: AspectRatio(
+                aspectRatio: 0.72,
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(widget.isRu ? 'Академия языка • $rank' : 'Language Hub • $rank', style: TextStyle(color: txt, fontSize: 16, fontWeight: FontWeight.bold)),
-                    Text(
-                      widget.isRu
-                          ? 'Выучено карточек: ${_learnedWords.length} / ${daskayCurriculum.length} • Слов в чатах: ${widget.totalWords}'
-                          : 'Mastered: ${_learnedWords.length} / ${daskayCurriculum.length} • Chat words: ${widget.totalWords}',
-                      style: TextStyle(color: txt.withValues(alpha: 0.65), fontSize: 11),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('🔥 ${widget.streakDays} дн.', style: TextStyle(color: textCol, fontWeight: FontWeight.w800, fontSize: 14)),
+                        Text('${_allEntries.length} слов', style: TextStyle(color: widget.accent, fontWeight: FontWeight.w700, fontSize: 13)),
+                      ],
+                    ),
+                    Column(
+                      children: [
+                        Icon(Icons.auto_stories_rounded, color: widget.accent, size: 64),
+                        const SizedBox(height: 14),
+                        Text('Книга Словаря', style: TextStyle(color: textCol, fontSize: 22, fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 6),
+                        Text('Daskay Language Codex', style: TextStyle(color: textCol.withValues(alpha: 0.6), fontSize: 12.5)),
+                      ],
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: widget.accent.withValues(alpha: 0.24),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: widget.accent),
+                      ),
+                      child: Text('Нажмите, чтобы открыть', style: TextStyle(color: textCol, fontWeight: FontWeight.w700, fontSize: 13)),
                     ),
                   ],
                 ),
               ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 104, 16, 125),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              IconButton(
+                icon: Icon(Icons.menu_book_rounded, color: widget.accent),
+                onPressed: () => setState(() => _bookOpened = false),
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      _modePill('Страницы', 0, textCol),
+                      const SizedBox(width: 6),
+                      _modePill('Карточки', 1, textCol),
+                      const SizedBox(width: 6),
+                      _modePill('Тест', 2, textCol),
+                    ],
+                  ),
+                ),
+              ),
+              Text('+$_xpEarned XP', style: TextStyle(color: widget.accent, fontWeight: FontWeight.w800, fontSize: 12.5)),
             ],
+          ),
+          const SizedBox(height: 10),
+          Expanded(
+            child: _trainMode == 0
+                ? _buildPagesView(textCol)
+                : (_trainMode == 1 ? _buildFlashcardsView(textCol) : _buildQuizView(textCol)),
+          ),
+        ],
+      ),
+    );
+  }
+  Widget _modePill(String label, int idx, Color textCol) {
+    final sel = _trainMode == idx;
+    return GestureDetector(
+      onTap: () => setState(() => _trainMode = idx),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: sel ? widget.accent.withValues(alpha: 0.25) : textCol.withValues(alpha: 0.06),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: sel ? widget.accent : Colors.transparent),
+        ),
+        child: Text(label, style: TextStyle(color: textCol, fontSize: 12, fontWeight: FontWeight.w700)),
+      ),
+    );
+  }
+
+  Widget _buildPagesView(Color textCol) {
+    final entries = _allEntries;
+    const perPage = 4;
+    final totalPages = max(1, (entries.length / perPage).ceil());
+    final safePage = _pageIndex.clamp(0, totalPages - 1);
+    final pageItems = entries.skip(safePage * perPage).take(perPage).toList();
+
+    return Column(
+      children: [
+        Expanded(
+          child: GestureDetector(
+            onHorizontalDragEnd: (d) {
+              if ((d.primaryVelocity ?? 0) < -180 && safePage < totalPages - 1) {
+                setState(() => _pageIndex = safePage + 1);
+              } else if ((d.primaryVelocity ?? 0) > 180 && safePage > 0) {
+                setState(() => _pageIndex = safePage - 1);
+              }
+            },
+            child: DaskayGlassBox(
+              accent: widget.accent,
+              isLight: widget.isLight,
+              useRealBlur: false,
+              child: ListView(
+                padding: EdgeInsets.zero,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('Страница ${safePage + 1} из $totalPages', style: TextStyle(color: textCol.withValues(alpha: 0.6), fontSize: 12)),
+                      TextButton.icon(
+                        onPressed: () => _openAddWordDialog(textCol),
+                        icon: Icon(Icons.add, size: 16, color: widget.accent),
+                        label: Text('Добавить', style: TextStyle(color: widget.accent, fontSize: 12)),
+                      ),
+                    ],
+                  ),
+                  for (final item in pageItems)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: textCol.withValues(alpha: 0.05),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(item.$1, style: TextStyle(color: textCol, fontWeight: FontWeight.w700, fontSize: 14)),
+                                Text(item.$2, style: TextStyle(color: widget.accent, fontSize: 12.5)),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            icon: Icon(Icons.volume_up_rounded, color: textCol, size: 20),
+                            onPressed: () => widget.onSpeak(item.$1),
+                          ),
+                          if (item.$3 != null)
+                            IconButton(
+                              icon: Icon(Icons.delete_outline_rounded, color: textCol.withValues(alpha: 0.5), size: 19),
+                              onPressed: () => widget.onRemoveWord(item.$3!),
+                            ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
         ),
         const SizedBox(height: 10),
         Row(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Expanded(
-              child: DaskayButton(
-                accent: widget.topColor,
-                primary: _mode == 0,
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                onTap: () => setState(() => _mode = 0),
-                child: Center(child: Text(widget.isRu ? 'Самоучитель' : 'Lessons', style: const TextStyle(fontSize: 12))),
-              ),
+            IconButton(
+              icon: Icon(Icons.chevron_left_rounded, color: textCol),
+              onPressed: safePage > 0 ? () => setState(() => _pageIndex = safePage - 1) : null,
             ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: DaskayButton(
-                accent: widget.topColor,
-                primary: _mode == 1,
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                onTap: () => setState(() => _mode = 1),
-                child: Center(child: Text(widget.isRu ? 'Тренажёр' : 'Practice', style: const TextStyle(fontSize: 12))),
+            for (int p = 0; p < totalPages; p++)
+              GestureDetector(
+                onTap: () => setState(() => _pageIndex = p),
+                child: Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: p == safePage ? widget.accent : textCol.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text('${p + 1}', style: TextStyle(color: p == safePage ? Colors.black : textCol, fontWeight: FontWeight.w700, fontSize: 12)),
+                ),
               ),
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: DaskayButton(
-                accent: widget.topColor,
-                primary: _mode == 2,
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                onTap: () => setState(() => _mode = 2),
-                child: Center(child: Text(widget.isRu ? 'Мои слова' : 'Saved', style: const TextStyle(fontSize: 12))),
-              ),
+            IconButton(
+              icon: Icon(Icons.chevron_right_rounded, color: textCol),
+              onPressed: safePage < totalPages - 1 ? () => setState(() => _pageIndex = safePage + 1) : null,
             ),
           ],
         ),
-        const SizedBox(height: 12),
-        if (_mode == 0) ...[
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                ('all', widget.isRu ? 'Все темы' : 'All'),
-                ('basic', widget.isRu ? 'Новичок (База)' : 'Beginner'),
-                ('chat', widget.isRu ? 'Разговорный' : 'Conversational'),
-                ('slang', widget.isRu ? 'Сленг и Идиомы' : 'Slang & Idioms'),
-              ].map((lv) => Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: DaskayButton(
-                  accent: widget.topColor,
-                  primary: _levelFilter == lv.$1,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                  onTap: () => setState(() => _levelFilter = lv.$1),
-                  child: Text(lv.$2, style: const TextStyle(fontSize: 11)),
-                ),
-              )).toList(),
-            ),
-          ),
-          const SizedBox(height: 10),
-          ...List.generate(filtered.length, (idx) {
-            final item = filtered[idx];
-            final hintOpen = _revealedHints.contains(idx);
-            final learned = _learnedWords.contains(item.en);
-            return DaskayGlassBox(
-              accent: widget.topColor,
-              isLight: widget.isLight,
-              surfaceMaterial: widget.surfaceMaterial,
-              glow: learned,
-              margin: const EdgeInsets.only(bottom: 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(child: Text(item.en, style: TextStyle(color: txt, fontSize: 16, fontWeight: FontWeight.bold))),
-                      IconButton(
-                        icon: Icon(Icons.volume_up_rounded, color: widget.topColor, size: 20),
-                        onPressed: () => widget.onSpeak(item.en, true),
-                      ),
-                    ],
-                  ),
-                  Text(item.transcription, style: TextStyle(color: widget.topColor, fontSize: 12, fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 4),
-                  Text(item.ru, style: TextStyle(color: txt.withValues(alpha: 0.85), fontSize: 14)),
-                  const SizedBox(height: 8),
-                  if (hintOpen)
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      margin: const EdgeInsets.only(bottom: 8),
-                      decoration: BoxDecoration(color: widget.topColor.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(14)),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('${widget.isRu ? 'Подсказка' : 'Hint'}: ${item.hint}', style: TextStyle(color: txt, fontSize: 12, fontWeight: FontWeight.w600)),
-                          const SizedBox(height: 4),
-                          Text('${item.exampleEn} — ${item.exampleRu}', style: TextStyle(color: txt.withValues(alpha: 0.72), fontSize: 11)),
-                        ],
-                      ),
-                    ),
-                  Row(
-                    children: [
-                      DaskayButton(
-                        accent: widget.topColor,
-                        primary: false,
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        onTap: () => setState(() {
-                          if (hintOpen) _revealedHints.remove(idx); else _revealedHints.add(idx);
-                        }),
-                        child: Text(hintOpen ? (widget.isRu ? 'Скрыть подсказку' : 'Hide Hint') : (widget.isRu ? 'Подсказка' : 'Hint'), style: const TextStyle(fontSize: 11)),
-                      ),
-                      const SizedBox(width: 8),
-                      DaskayButton(
-                        accent: widget.topColor,
-                        primary: learned,
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        onTap: () => setState(() {
-                          if (learned) _learnedWords.remove(item.en); else _learnedWords.add(item.en);
-                        }),
-                        child: Text(learned ? (widget.isRu ? 'Выучено' : 'Mastered') : (widget.isRu ? 'Отметить выученным' : 'Mark Learned'), style: const TextStyle(fontSize: 11)),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            );
-          }),
-        ] else if (_mode == 1) ...[
-          Row(
-            children: [
-              Expanded(
-                child: DaskayButton(
-                  accent: widget.topColor,
-                  primary: _quizSubMode == 0,
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  onTap: () => setState(() => _quizSubMode = 0),
-                  child: Center(child: Text(widget.isRu ? 'Тест (4 варианта)' : '4-Choice Quiz', style: const TextStyle(fontSize: 11))),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: DaskayButton(
-                  accent: widget.topColor,
-                  primary: _quizSubMode == 1,
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  onTap: () => setState(() { _quizSubMode = 1; _builtPhrase.clear(); }),
-                  child: Center(child: Text(widget.isRu ? 'Собери фразу' : 'Build Sentence', style: const TextStyle(fontSize: 11))),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Builder(builder: (ctx) {
-            final q = daskayCurriculum[_quizIndex % daskayCurriculum.length];
-            if (_quizSubMode == 1) {
-              final words = q.exampleEn.replaceAll(RegExp(r'[!?.,]'), '').split(' ');
-              final shuffled = [...words]..shuffle(Random(_quizIndex + 5));
-              final userSentence = _builtPhrase.join(' ');
-              final isDone = userSentence.toLowerCase() == words.join(' ').toLowerCase();
-              return DaskayGlassBox(
-                accent: widget.topColor,
-                isLight: widget.isLight,
-                surfaceMaterial: widget.surfaceMaterial,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('${widget.isRu ? 'Соберите перевод' : 'Translate'}: «${q.exampleRu}»', style: TextStyle(color: txt, fontSize: 15, fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 12),
-                    Container(
-                      width: double.infinity,
-                      constraints: const BoxConstraints(minHeight: 46),
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(color: widget.topColor.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(14)),
-                      child: Text(userSentence.isEmpty ? (widget.isRu ? 'Нажимайте на слова ниже...' : 'Tap words below...') : userSentence, style: TextStyle(color: txt, fontSize: 14, fontWeight: FontWeight.w600)),
-                    ),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: shuffled.map((w) => DaskayButton(
-                        accent: widget.topColor,
-                        primary: false,
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                        onTap: () => setState(() => _builtPhrase.add(w)),
-                        child: Text(w, style: const TextStyle(fontSize: 12)),
-                      )).toList(),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        DaskayButton(
-                          accent: widget.topColor,
-                          primary: false,
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                          onTap: () => setState(() => _builtPhrase.clear()),
-                          child: Text(widget.isRu ? 'Сброс' : 'Clear', style: const TextStyle(fontSize: 12)),
-                        ),
-                        const SizedBox(width: 8),
-                        if (isDone)
-                          DaskayButton(
-                            accent: widget.topColor,
-                            primary: true,
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                            onTap: () {
-                              widget.onSpeak(q.exampleEn, true);
-                              setState(() {
-                                _quizScore++;
-                                _quizIndex++;
-                                _builtPhrase.clear();
-                              });
-                            },
-                            child: Text(widget.isRu ? 'Верно! Дальше' : 'Correct! Next', style: const TextStyle(fontSize: 12)),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              );
-            }
-
-            final options = [
-              q.ru,
-              daskayCurriculum[(_quizIndex + 3) % daskayCurriculum.length].ru,
-              daskayCurriculum[(_quizIndex + 7) % daskayCurriculum.length].ru,
-              daskayCurriculum[(_quizIndex + 11) % daskayCurriculum.length].ru,
-            ]..shuffle(Random(_quizIndex + 1));
-
-            return DaskayGlassBox(
-              accent: widget.topColor,
-              isLight: widget.isLight,
-              surfaceMaterial: widget.surfaceMaterial,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('${widget.isRu ? 'Счёт серии' : 'Streak Score'}: $_quizScore', style: TextStyle(color: widget.topColor, fontWeight: FontWeight.bold, fontSize: 12)),
-                  const SizedBox(height: 6),
-                  Text(q.en, style: TextStyle(color: txt, fontSize: 20, fontWeight: FontWeight.bold)),
-                  Text(q.transcription, style: TextStyle(color: txt.withValues(alpha: 0.6), fontSize: 12)),
-                  const SizedBox(height: 12),
-                  ...options.map((opt) => Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: DaskayButton(
-                        accent: widget.topColor,
-                        primary: false,
-                        onTap: () {
-                          if (opt == q.ru) {
-                            widget.onSpeak(q.en, true);
-                            setState(() {
-                              _quizScore++;
-                              _quizIndex++;
-                            });
-                          }
-                        },
-                        child: Text(opt, style: const TextStyle(fontSize: 13)),
-                      ),
-                    ),
-                  )),
-                ],
-              ),
-            );
-          }),
-        ] else ...[
-          DaskayGlassBox(
-            accent: widget.topColor,
-            isLight: widget.isLight,
-            surfaceMaterial: widget.surfaceMaterial,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(widget.isRu ? 'Личные заметки и конспект' : 'Personal Study Notes', style: TextStyle(color: txt, fontWeight: FontWeight.bold, fontSize: 15)),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _notesCtrl,
-                  maxLines: 4,
-                  style: TextStyle(color: txt, fontSize: 13),
-                  decoration: InputDecoration(
-                    hintText: widget.isRu ? 'Запишите важные правила или фразы...' : 'Write rules or phrases...',
-                    hintStyle: TextStyle(color: txt.withValues(alpha: 0.4)),
-                    border: InputBorder.none,
-                  ),
-                  onChanged: widget.onSaveNotes,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          ...widget.favorites.map((m) => DaskayGlassBox(
-            accent: widget.topColor,
-            isLight: widget.isLight,
-            surfaceMaterial: widget.surfaceMaterial,
-            margin: const EdgeInsets.only(bottom: 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(m.orig, style: TextStyle(color: txt, fontWeight: FontWeight.bold, fontSize: 14)),
-                      Text(m.trans, style: TextStyle(color: widget.topColor, fontSize: 13)),
-                    ],
-                  ),
-                ),
-                IconButton(icon: Icon(Icons.volume_up_rounded, color: widget.topColor), onPressed: () => widget.onSpeak(m.orig, m.isEn)),
-                IconButton(icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent), onPressed: () => widget.onRemoveFavorite(m.id)),
-              ],
-            ),
-          )),
-        ],
       ],
+    );
+  }
+
+  Widget _buildFlashcardsView(Color textCol) {
+    final entries = _allEntries;
+    final item = entries[_cardIdx % entries.length];
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        GestureDetector(
+          onTap: () => setState(() => _cardFlipped = !_cardFlipped),
+          child: DaskayGlassBox(
+            accent: widget.accent,
+            isLight: widget.isLight,
+            padding: const EdgeInsets.all(28),
+            child: SizedBox(
+              width: double.infinity,
+              height: 180,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(_cardFlipped ? 'ПЕРЕВОД' : 'ФРАЗА (нажми, чтобы перевернуть)', style: TextStyle(color: textCol.withValues(alpha: 0.55), fontSize: 11)),
+                  const SizedBox(height: 14),
+                  Text(_cardFlipped ? item.$2 : item.$1, textAlign: TextAlign.center, style: TextStyle(color: textCol, fontSize: 20, fontWeight: FontWeight.w800)),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            DaskayGlassButton(
+              onTap: () => setState(() {
+                _cardFlipped = false;
+                _cardIdx++;
+              }),
+              accent: widget.accent,
+              isLight: widget.isLight,
+              child: Text('Повторить', style: TextStyle(color: textCol, fontWeight: FontWeight.w700)),
+            ),
+            DaskayGlassButton(
+              onTap: () {
+                setState(() {
+                  _xpEarned += 15;
+                  _cardFlipped = false;
+                  _cardIdx++;
+                });
+                widget.onLessonCompleted();
+              },
+              accent: widget.accent,
+              isLight: widget.isLight,
+              filled: true,
+              child: Text('Знаю (+15 XP)', style: TextStyle(color: textCol, fontWeight: FontWeight.w700)),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildQuizView(Color textCol) {
+    final entries = _allEntries;
+    final cur = entries[_quizIdx % entries.length];
+    final options = <String>{cur.$2};
+    int k = 1;
+    while (options.length < min(4, entries.length)) {
+      options.add(entries[(_quizIdx + k) % entries.length].$2);
+      k++;
+    }
+    final shuffled = options.toList()..sort();
+
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Text('Выбери точный перевод:', style: TextStyle(color: textCol.withValues(alpha: 0.65), fontSize: 12.5)),
+        const SizedBox(height: 8),
+        Text(cur.$1, textAlign: TextAlign.center, style: TextStyle(color: textCol, fontSize: 21, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 18),
+        for (final opt in shuffled)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: SizedBox(
+              width: double.infinity,
+              child: DaskayGlassButton(
+                onTap: () {
+                  if (opt == cur.$2) {
+                    setState(() {
+                      _xpEarned += 20;
+                      _quizIdx++;
+                    });
+                    widget.onLessonCompleted();
+                  } else {
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Почти! Попробуй другой вариант')));
+                  }
+                },
+                accent: widget.accent,
+                isLight: widget.isLight,
+                child: Text(opt, textAlign: TextAlign.center, style: TextStyle(color: textCol, fontWeight: FontWeight.w700)),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  void _openAddWordDialog(Color textCol) {
+    final oCtrl = TextEditingController();
+    final tCtrl = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        backgroundColor: widget.isLight ? Colors.white : const Color(0xFF101524),
+        title: Text('Новое слово в Книгу', style: TextStyle(color: textCol)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: oCtrl, style: TextStyle(color: textCol), decoration: const InputDecoration(hintText: 'Слово или фраза')),
+            const SizedBox(height: 8),
+            TextField(controller: tCtrl, style: TextStyle(color: textCol), decoration: const InputDecoration(hintText: 'Перевод')),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              if (oCtrl.text.trim().isNotEmpty && tCtrl.text.trim().isNotEmpty) {
+                widget.onAddManualWord(oCtrl.text.trim(), tCtrl.text.trim(), true);
+              }
+              Navigator.pop(context);
+            },
+            child: Text('Сохранить', style: TextStyle(color: widget.accent, fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
     );
   }
 }
