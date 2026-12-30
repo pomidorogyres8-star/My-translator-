@@ -513,3 +513,510 @@ class _ModeTransitionPainter extends CustomPainter {
   bool shouldRepaint(covariant _ModeTransitionPainter old) => old.progress != progress || old.toFull != toFull;
 }
 
+class DaskayStickerPackInfo {
+  final String id;
+  final String title;
+  final String riddle;
+  final int targetCount;
+  final bool isFreeBase;
+  final List<String> assetPaths;
+
+  const DaskayStickerPackInfo({
+    required this.id,
+    required this.title,
+    required this.riddle,
+    required this.targetCount,
+    this.isFreeBase = false,
+    required this.assetPaths,
+  });
+}
+
+class DaskayStickersManager {
+  static List<String> _allAssets = [];
+  static bool _loaded = false;
+
+  static Future<void> ensureLoaded() async {
+    if (_loaded) return;
+    _loaded = true;
+    try {
+      final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+      final found = manifest
+          .listAssets()
+          .where((k) => k.startsWith('assets/stickers/') && (k.endsWith('.png') || k.endsWith('.webp')))
+          .toList()
+        ..sort();
+      if (found.isNotEmpty) {
+        _allAssets = found;
+        return;
+      }
+    } catch (_) {}
+
+    final List<String> fallback = [];
+    for (final sheet in ['sheet1', 'sheet3', 'sheet4', 'sheet5']) {
+      for (int i = 1; i <= 16; i++) {
+        final numStr = i.toString().padLeft(2, '0');
+        fallback.add('assets/stickers/${sheet}_character$numStr.png');
+      }
+    }
+    _allAssets = fallback;
+  }
+
+  static List<DaskayStickerPackInfo> getPacks() {
+    List<String> byPrefix(String p) => _allAssets.where((e) => e.contains(p)).toList();
+    final s1 = byPrefix('sheet1');
+    final s3 = byPrefix('sheet3');
+    final s4 = byPrefix('sheet4');
+    final s5 = byPrefix('sheet5');
+
+    return [
+      DaskayStickerPackInfo(
+        id: 'pack_base',
+        title: 'Daskay Origin (Базовый)',
+        riddle: 'Открыт каждому путнику с первого шага в Daskay',
+        targetCount: 1,
+        isFreeBase: true,
+        assetPaths: s1.isNotEmpty ? s1 : _allAssets.take(16).toList(),
+      ),
+      DaskayStickerPackInfo(
+        id: 'pack_night',
+        title: 'Тень Ночного Эфира',
+        riddle: 'Когда город засыпает, оживает голос — проведи 3 разговора или эфира за гранью тишины',
+        targetCount: 3,
+        assetPaths: s3.isNotEmpty ? s3 : _allAssets.skip(16).take(16).toList(),
+      ),
+      DaskayStickerPackInfo(
+        id: 'pack_bridge',
+        title: 'Хранитель Двух Миров',
+        riddle: 'Собери 50 мостов между языками, не прерывая живую нить общения',
+        targetCount: 50,
+        assetPaths: s4.isNotEmpty ? s4 : _allAssets.skip(32).take(16).toList(),
+      ),
+      DaskayStickerPackInfo(
+        id: 'pack_wave',
+        title: 'Резонанс Ночной Волны',
+        riddle: 'Поймай 12 ритмов в Музыкальном хабе и закрепи 10 мудрых фраз в Книге Словаря',
+        targetCount: 22,
+        assetPaths: s5.isNotEmpty ? s5 : _allAssets.skip(48).take(16).toList(),
+      ),
+    ];
+  }
+
+  static Future<String?> pickAndSaveCustomSticker() async {
+    final picker = ImagePicker();
+    final XFile? file = await picker.pickImage(source: ImageSource.gallery, maxWidth: 512, maxHeight: 512);
+    if (file == null) return null;
+    final dir = await getApplicationDocumentsDirectory();
+    final customDir = Directory('${dir.path}/custom_stickers');
+    if (!await customDir.exists()) await customDir.create(recursive: true);
+    final dest = '${customDir.path}/stk_${DateTime.now().millisecondsSinceEpoch}.png';
+    await File(file.path).copy(dest);
+    return dest;
+  }
+}
+
+class DaskayStickerPickerSheet extends StatefulWidget {
+  final Color accent;
+  final bool isLight;
+  final List<String> savedStickers;
+  final Set<String> unlockedPackIds;
+  final ValueChanged<String> onSelectSticker;
+  final ValueChanged<String> onAddCustomSticker;
+
+  const DaskayStickerPickerSheet({
+    super.key,
+    required this.accent,
+    required this.isLight,
+    required this.savedStickers,
+    required this.unlockedPackIds,
+    required this.onSelectSticker,
+    required this.onAddCustomSticker,
+  });
+
+  @override
+  State<DaskayStickerPickerSheet> createState() => _DaskayStickerPickerSheetState();
+}
+
+class _DaskayStickerPickerSheetState extends State<DaskayStickerPickerSheet> {
+  int _tab = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    DaskayStickersManager.ensureLoaded().then((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final packs = DaskayStickersManager.getPacks();
+    final textCol = widget.isLight ? const Color(0xFF0F172A) : Colors.white;
+
+    return DaskayGlassBox(
+      accent: widget.accent,
+      isLight: widget.isLight,
+      radius: 28,
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 18),
+      child: SizedBox(
+        height: 330,
+        child: Column(
+          children: [
+            Container(
+              width: 38,
+              height: 4,
+              margin: const EdgeInsets.only(bottom: 10),
+              decoration: BoxDecoration(color: textCol.withValues(alpha: 0.25), borderRadius: BorderRadius.circular(4)),
+            ),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _packChip('Мои (${widget.savedStickers.length})', 0, textCol),
+                  for (int i = 0; i < packs.length; i++)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: _packChip(packs[i].title.split(' ').first, i + 1, textCol),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            Expanded(
+              child: _tab == 0
+                  ? _buildMyStickers(textCol)
+                  : _buildPackGrid(packs[_tab - 1], textCol),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _packChip(String label, int idx, Color textCol) {
+    final sel = _tab == idx;
+    return GestureDetector(
+      onTap: () => setState(() => _tab = idx),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: sel ? widget.accent.withValues(alpha: 0.28) : textCol.withValues(alpha: 0.06),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: sel ? widget.accent : Colors.transparent),
+        ),
+        child: Text(label, style: TextStyle(color: textCol, fontSize: 12.5, fontWeight: FontWeight.w600)),
+      ),
+    );
+  }
+
+  Widget _buildMyStickers(Color textCol) {
+    return GridView.builder(
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 4,
+        mainAxisSpacing: 10,
+        crossAxisSpacing: 10,
+      ),
+      itemCount: widget.savedStickers.length + 1,
+      itemBuilder: (ctx, i) {
+        if (i == 0) {
+          return GestureDetector(
+            onTap: () async {
+              final path = await DaskayStickersManager.pickAndSaveCustomSticker();
+              if (path != null) widget.onAddCustomSticker(path);
+            },
+            child: Container(
+              decoration: BoxDecoration(
+                color: widget.accent.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: widget.accent.withValues(alpha: 0.45)),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.add_photo_alternate_rounded, color: widget.accent, size: 26),
+                  const SizedBox(height: 4),
+                  Text('Свой', style: TextStyle(color: textCol, fontSize: 11)),
+                ],
+              ),
+            ),
+          );
+        }
+        final path = widget.savedStickers[i - 1];
+        return GestureDetector(
+          onTap: () => widget.onSelectSticker(path),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: path.startsWith('assets/')
+                ? Image.asset(path, fit: BoxFit.contain)
+                : Image.file(File(path), fit: BoxFit.cover),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildPackGrid(DaskayStickerPackInfo pack, Color textCol) {
+    final unlocked = pack.isFreeBase || widget.unlockedPackIds.contains(pack.id);
+    if (!unlocked) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.lock_outline_rounded, color: widget.accent, size: 34),
+              const SizedBox(height: 8),
+              Text(pack.title, style: TextStyle(color: textCol, fontSize: 15, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 6),
+              Text(
+                pack.riddle,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: textCol.withValues(alpha: 0.72), fontSize: 12.5),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return GridView.builder(
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 4,
+        mainAxisSpacing: 10,
+        crossAxisSpacing: 10,
+      ),
+      itemCount: pack.assetPaths.length,
+      itemBuilder: (ctx, i) {
+        final asset = pack.assetPaths[i];
+        return GestureDetector(
+          onTap: () => widget.onSelectSticker(asset),
+          child: Image.asset(
+            asset,
+            fit: BoxFit.contain,
+            errorBuilder: (_, __, ___) => Icon(Icons.auto_awesome, color: widget.accent),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class DaskayRewardsTimelineTab extends StatelessWidget {
+  final Color accent;
+  final bool isLight;
+  final int msgCount;
+  final int savedWordsCount;
+  final int callsCount;
+  final int tracksPlayedCount;
+  final String activeBadge;
+  final Set<String> favoritePackIds;
+  final ValueChanged<String> onSelectBadge;
+  final ValueChanged<String> onToggleFavoritePack;
+
+class DaskayRewardsTimelineTab extends StatelessWidget {
+  final Color accent;
+  final bool isLight;
+  final int msgCount;
+  final int savedWordsCount;
+  final int callsCount;
+  final int tracksPlayedCount;
+  final String activeBadge;
+  final Set<String> favoritePackIds;
+  final ValueChanged<String> onSelectBadge;
+  final ValueChanged<String> onToggleFavoritePack;
+
+  const DaskayRewardsTimelineTab({
+    super.key,
+    required this.accent,
+    required this.isLight,
+    required this.msgCount,
+    required this.savedWordsCount,
+    required this.callsCount,
+    required this.tracksPlayedCount,
+    required this.activeBadge,
+    required this.favoritePackIds,
+    required this.onSelectBadge,
+    required this.onToggleFavoritePack,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final textCol = isLight ? const Color(0xFF0F172A) : Colors.white;
+    final xp = msgCount * 10 + savedWordsCount * 15 + callsCount * 30 + tracksPlayedCount * 12;
+
+    final milestones = [
+      ('✦ Первое слово', 'Начать путь в Daskay', xp >= 10),
+      ('◈ Полиглот', '50 переведённых фраз', msgCount >= 50),
+      ('♫ Ночной Меломан', '10 треков в Музыкальном хабе', tracksPlayedCount >= 10),
+      ('❖ Голос Эфира', '5 звонков или сессий эфира', callsCount >= 5),
+      ('★ Хранитель Книги', '25 слов в Словаре', savedWordsCount >= 25),
+    ];
+
+    final packs = DaskayStickersManager.getPacks().where((p) => !p.isFreeBase).toList()
+      ..sort((a, b) => (favoritePackIds.contains(b.id) ? 1 : 0).compareTo(favoritePackIds.contains(a.id) ? 1 : 0));
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 108, 16, 130),
+      children: [
+        DaskayGlassBox(
+          accent: accent,
+          isLight: isLight,
+          useRealBlur: false,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              _statCol('$msgCount', 'Фраз', textCol),
+              _statCol('$savedWordsCount', 'Слов', textCol),
+              _statCol('$callsCount', 'Звонков', textCol),
+              _statCol('$xp', 'XP', accent),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        Text('Линия прогресса', style: TextStyle(color: textCol, fontSize: 16, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 10),
+        for (int i = 0; i < milestones.length; i++)
+          _buildTimelineNode(milestones[i].$1, milestones[i].$2, milestones[i].$3, i == milestones.length - 1, textCol),
+        const SizedBox(height: 20),
+        Text('Секретные стикерпаки (зажми для цели ★)', style: TextStyle(color: textCol, fontSize: 15.5, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 10),
+        for (final p in packs) _buildSecretPackCard(context, p, textCol),
+      ],
+    );
+  }
+
+  Widget _statCol(String val, String lbl, Color col) {
+    return Column(
+      children: [
+        Text(val, style: TextStyle(color: col, fontSize: 18, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 2),
+        Text(lbl, style: TextStyle(color: col.withValues(alpha: 0.65), fontSize: 11.5)),
+      ],
+    );
+  }
+
+  Widget _buildTimelineNode(String title, String sub, bool unlocked, bool isLast, Color textCol) {
+    final isSelected = activeBadge == title;
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 34,
+            child: Column(
+              children: [
+                Container(
+                  width: 16,
+                  height: 16,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: unlocked ? accent : textCol.withValues(alpha: 0.18),
+                    boxShadow: unlocked ? [BoxShadow(color: accent.withValues(alpha: 0.7), blurRadius: 10)] : null,
+                  ),
+                ),
+                if (!isLast)
+                  Expanded(
+                    child: Container(
+                      width: 3,
+                      color: unlocked ? accent.withValues(alpha: 0.75) : textCol.withValues(alpha: 0.14),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Container(width: 22, height: 2, margin: const EdgeInsets.only(top: 7, right: 8), color: unlocked ? accent : textCol.withValues(alpha: 0.2)),
+          Expanded(
+            child: GestureDetector(
+              onTap: unlocked ? () => onSelectBadge(title) : null,
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: isSelected ? accent.withValues(alpha: 0.22) : textCol.withValues(alpha: 0.05),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: isSelected ? accent : textCol.withValues(alpha: 0.12)),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(title, style: TextStyle(color: textCol, fontWeight: FontWeight.w700, fontSize: 14)),
+                          Text(sub, style: TextStyle(color: textCol.withValues(alpha: 0.62), fontSize: 11.5)),
+                        ],
+                      ),
+                    ),
+                    if (isSelected)
+                      Text('Активен', style: TextStyle(color: accent, fontSize: 11.5, fontWeight: FontWeight.w700))
+                    else if (!unlocked)
+                      Icon(Icons.lock_outline, size: 16, color: textCol.withValues(alpha: 0.4)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  int _progressForPack(DaskayStickerPackInfo p) {
+    if (p.id == 'pack_night') return callsCount;
+    if (p.id == 'pack_bridge') return msgCount;
+    return tracksPlayedCount + savedWordsCount;
+  }
+
+  Widget _buildSecretPackCard(BuildContext context, DaskayStickerPackInfo p, Color textCol) {
+    final cur = _progressForPack(p).clamp(0, p.targetCount);
+    final ratio = (cur / max(1, p.targetCount)).clamp(0.0, 1.0);
+    final isFav = favoritePackIds.contains(p.id);
+
+    return GestureDetector(
+      onLongPress: () => onToggleFavoritePack(p.id),
+      onTap: () {
+        showDialog(
+          context: context,
+          builder: (_) => AlertDialog(
+            backgroundColor: isLight ? Colors.white : const Color(0xFF111626),
+            title: Text(p.title, style: TextStyle(color: textCol)),
+            content: Text('${p.riddle}\n\nПрогресс: $cur / ${p.targetCount}', style: TextStyle(color: textCol.withValues(alpha: 0.85))),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context), child: Text('Понятно', style: TextStyle(color: accent))),
+            ],
+          ),
+        );
+      },
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(13),
+        decoration: BoxDecoration(
+          color: isFav ? accent.withValues(alpha: 0.14) : textCol.withValues(alpha: 0.05),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: isFav ? accent : textCol.withValues(alpha: 0.12)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                if (isFav) Icon(Icons.star_rounded, color: accent, size: 18),
+                if (isFav) const SizedBox(width: 6),
+                Expanded(child: Text(p.title, style: TextStyle(color: textCol, fontWeight: FontWeight.w700, fontSize: 14))),
+                Text('$cur / ${p.targetCount}', style: TextStyle(color: accent, fontWeight: FontWeight.w700, fontSize: 12)),
+              ],
+            ),
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: LinearProgressIndicator(
+                value: ratio,
+                minHeight: 6,
+                backgroundColor: textCol.withValues(alpha: 0.12),
+                valueColor: AlwaysStoppedAnimation(accent),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
