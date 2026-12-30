@@ -25,8 +25,11 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Generate 5 Daskay App Icons
+      - name: Ensure Android project & Configure Native Features
         run: |
+          if [ ! -d "android" ]; then
+            flutter create --platforms=android --org com.example --project-name daskay_global .
+          fi
           python3 - << 'EOF'
           import os, math
           from PIL import Image, ImageDraw
