@@ -1,7 +1,6 @@
 import 'dart:io';
 import 'dart:math';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'models.dart';
@@ -11,11 +10,7 @@ class DaskayColorWheelPicker extends StatefulWidget {
   final Color currentColor;
   final ValueChanged<Color> onColorChanged;
 
-  const DaskayColorWheelPicker({
-    super.key,
-    required this.currentColor,
-    required this.onColorChanged,
-  });
+  const DaskayColorWheelPicker({super.key, required this.currentColor, required this.onColorChanged});
 
   @override
   State<DaskayColorWheelPicker> createState() => _DaskayColorWheelPickerState();
@@ -65,10 +60,7 @@ class _DaskayColorWheelPickerState extends State<DaskayColorWheelPicker> {
     const wheelSize = 168.0;
     final maxR = wheelSize / 2 - 8;
     final rad = _hue * pi / 180;
-    final cursorOffset = Offset(
-      wheelSize / 2 + cos(rad) * _sat * maxR,
-      wheelSize / 2 + sin(rad) * _sat * maxR,
-    );
+    final cursorOffset = Offset(wheelSize / 2 + cos(rad) * _sat * maxR, wheelSize / 2 + sin(rad) * _sat * maxR);
     final activeColor = HSVColor.fromAHSV(1.0, _hue, _sat, _val).toColor();
 
     return Column(
@@ -79,31 +71,13 @@ class _DaskayColorWheelPickerState extends State<DaskayColorWheelPicker> {
             GestureDetector(
               onPanDown: (d) => _updateFromTouch(d.localPosition, wheelSize),
               onPanUpdate: (d) => _updateFromTouch(d.localPosition, wheelSize),
-              child: SizedBox(
-                width: wheelSize,
-                height: wheelSize,
-                child: CustomPaint(
-                  painter: _ColorWheelPainter(cursor: cursorOffset, selectedColor: activeColor),
-                ),
-              ),
+              child: SizedBox(width: wheelSize, height: wheelSize, child: CustomPaint(painter: _ColorWheelPainter(cursor: cursorOffset, selectedColor: activeColor))),
             ),
             Column(
               children: [
-                Container(
-                  width: 52,
-                  height: 52,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: activeColor,
-                    border: Border.all(color: Colors.white, width: 2.2),
-                    boxShadow: [BoxShadow(color: activeColor.withValues(alpha: 0.55), blurRadius: 16)],
-                  ),
-                ),
+                Container(width: 52, height: 52, decoration: BoxDecoration(shape: BoxShape.circle, color: activeColor, border: Border.all(color: Colors.white, width: 2.2), boxShadow: [BoxShadow(color: activeColor.withValues(alpha: 0.55), blurRadius: 16)])),
                 const SizedBox(height: 8),
-                Text(
-                  '#${activeColor.toARGB32().toRadixString(16).padLeft(8, '0').substring(2).toUpperCase()}',
-                  style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.bold),
-                ),
+                Text('#${activeColor.toARGB32().toRadixString(16).padLeft(8, '0').substring(2).toUpperCase()}', style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.bold)),
               ],
             ),
           ],
@@ -135,7 +109,6 @@ class _DaskayColorWheelPickerState extends State<DaskayColorWheelPicker> {
 class _ColorWheelPainter extends CustomPainter {
   final Offset cursor;
   final Color selectedColor;
-
   _ColorWheelPainter({required this.cursor, required this.selectedColor});
 
   @override
@@ -143,53 +116,17 @@ class _ColorWheelPainter extends CustomPainter {
     final center = Offset(size.width / 2, size.height / 2);
     final radius = size.width / 2 - 8;
     final rect = Rect.fromCircle(center: center, radius: radius);
-
-    final hueColors = List.generate(36, (i) => HSVColor.fromAHSV(1, i * 10.0, 1, 1).toColor())
-      ..add(const Color(0xFFFF0000));
-
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()..shader = SweepGradient(colors: hueColors).createShader(rect),
-    );
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()
-        ..shader = const RadialGradient(
-          colors: [Colors.white, Color(0x00FFFFFF)],
-        ).createShader(rect),
-    );
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5
-        ..color = Colors.white.withValues(alpha: 0.35),
-    );
-
-    canvas.drawCircle(
-      cursor,
-      11,
-      Paint()
-        ..color = Colors.black.withValues(alpha: 0.45)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
-    );
+    final hueColors = List.generate(36, (i) => HSVColor.fromAHSV(1, i * 10.0, 1, 1).toColor())..add(const Color(0xFFFF0000));
+    canvas.drawCircle(center, radius, Paint()..shader = SweepGradient(colors: hueColors).createShader(rect));
+    canvas.drawCircle(center, radius, Paint()..shader = const RadialGradient(colors: [Colors.white, Color(0x00FFFFFF)]).createShader(rect));
+    canvas.drawCircle(center, radius, Paint()..style = PaintingStyle.stroke..strokeWidth = 1.5..color = Colors.white.withValues(alpha: 0.35));
+    canvas.drawCircle(cursor, 11, Paint()..color = Colors.black.withValues(alpha: 0.45)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
     canvas.drawCircle(cursor, 9.5, Paint()..color = selectedColor);
-    canvas.drawCircle(
-      cursor,
-      9.5,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.6
-        ..color = Colors.white,
-    );
+    canvas.drawCircle(cursor, 9.5, Paint()..style = PaintingStyle.stroke..strokeWidth = 2.6..color = Colors.white);
   }
 
   @override
-  bool shouldRepaint(covariant _ColorWheelPainter old) =>
-      old.cursor != cursor || old.selectedColor != selectedColor;
+  bool shouldRepaint(covariant _ColorWheelPainter old) => old.cursor != cursor || old.selectedColor != selectedColor;
 }
 class SettingsTab extends StatefulWidget {
   final Color bgColor;
@@ -371,7 +308,6 @@ class _SettingsTabState extends State<SettingsTab> {
     final accent = widget.topColor;
     final ru = widget.isRu;
     final wpNames = ru ? daskayWallpaperNamesRu : daskayWallpaperNamesEn;
-
     final targetNames = ru
         ? ['Фон', 'Мои облака', 'Собеседник', 'Акцент', 'Текст', 'Перевод']
         : ['Background', 'My Bubbles', 'Peer', 'Accent', 'Text', 'Translation'];
@@ -425,10 +361,7 @@ class _SettingsTabState extends State<SettingsTab> {
                     borderRadius: BorderRadius.circular(widget.cardRadius * 0.8),
                     border: Border.all(color: Colors.white.withValues(alpha: 0.22), width: widget.borderWidth),
                   ),
-                  child: Text(
-                    ru ? 'Привет! Как тебе жидкое стекло?' : 'Hey! How is the liquid glass?',
-                    style: TextStyle(color: widget.textColor, fontSize: widget.fontSize, letterSpacing: widget.letterSpacing),
-                  ),
+                  child: Text(ru ? 'Привет! Как тебе жидкое стекло?' : 'Hey! How is the liquid glass?', style: TextStyle(color: widget.textColor, fontSize: widget.fontSize, letterSpacing: widget.letterSpacing)),
                 ),
               ),
               const SizedBox(height: 8),
@@ -444,14 +377,8 @@ class _SettingsTabState extends State<SettingsTab> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Text(
-                        ru ? 'Выглядит монолитно и плавно!' : 'Looks solid and super smooth!',
-                        style: TextStyle(color: widget.textColor, fontSize: widget.fontSize, letterSpacing: widget.letterSpacing),
-                      ),
-                      Text(
-                        ru ? 'Looks solid and super smooth!' : 'Выглядит монолитно и плавно!',
-                        style: TextStyle(color: widget.transColor, fontSize: widget.fontSize - 1.5),
-                      ),
+                      Text(ru ? 'Выглядит монолитно и плавно!' : 'Looks solid and super smooth!', style: TextStyle(color: widget.textColor, fontSize: widget.fontSize, letterSpacing: widget.letterSpacing)),
+                      Text(ru ? 'Looks solid and super smooth!' : 'Выглядит монолитно и плавно!', style: TextStyle(color: widget.transColor, fontSize: widget.fontSize - 1.5)),
                     ],
                   ),
                 ),
@@ -488,11 +415,7 @@ class _SettingsTabState extends State<SettingsTab> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Container(
-                        width: 11,
-                        height: 11,
-                        decoration: BoxDecoration(shape: BoxShape.circle, color: preset.accent, border: Border.all(color: Colors.white, width: 1)),
-                      ),
+                      Container(width: 11, height: 11, decoration: BoxDecoration(shape: BoxShape.circle, color: preset.accent, border: Border.all(color: Colors.white, width: 1))),
                       const SizedBox(width: 6),
                       Text(ru ? preset.ruName : preset.name, style: const TextStyle(fontSize: 12)),
                     ],
@@ -519,10 +442,7 @@ class _SettingsTabState extends State<SettingsTab> {
                 ),
               ),
               const SizedBox(height: 12),
-              DaskayColorWheelPicker(
-                currentColor: _selectedTargetColor,
-                onColorChanged: _applyColorToTarget,
-              ),
+              DaskayColorWheelPicker(currentColor: _selectedTargetColor, onColorChanged: _applyColorToTarget),
             ],
           ),
         ),
@@ -546,7 +466,15 @@ class _SettingsTabState extends State<SettingsTab> {
                 children: [
                   Text(ru ? 'Фон и 10 Живых обоев' : 'Background & 10 Live Wallpapers', style: TextStyle(color: txt, fontWeight: FontWeight.bold, fontSize: 15)),
                   DaskayButton(
-                    ac                const SizedBox(height: 10),
+                    accent: accent,
+                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                    onTap: _pickWallpaperFromGallery,
+                    child: Text(ru ? 'Из галереи' : 'Gallery', style: const TextStyle(fontSize: 11)),
+                  ),
+                ],
+              ),
+              if (widget.customWallpaperPath != null && widget.customWallpaperPath!.isNotEmpty) ...[
+                const SizedBox(height: 10),
                 Row(
                   children: [
                     Expanded(child: Text(ru ? 'Затемнение фото' : 'Photo Dimmer', style: TextStyle(color: txt.withValues(alpha: 0.8), fontSize: 12))),
@@ -560,13 +488,7 @@ class _SettingsTabState extends State<SettingsTab> {
                     ),
                   ],
                 ),
-                Slider(
-                  value: widget.wallpaperDim,
-                  min: 0.0,
-                  max: 0.85,
-                  activeColor: accent,
-                  onChanged: widget.onWallpaperDimChanged,
-                ),
+                Slider(value: widget.wallpaperDim, min: 0.0, max: 0.85, activeColor: accent, onChanged: widget.onWallpaperDimChanged),
               ],
               const SizedBox(height: 8),
               Wrap(
@@ -588,7 +510,6 @@ class _SettingsTabState extends State<SettingsTab> {
           ),
         ),
         const SizedBox(height: 16),
-
         DaskayGlassBox(
           accent: accent,
           isLight: isLight,
@@ -604,34 +525,15 @@ class _SettingsTabState extends State<SettingsTab> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(ru ? 'Физика жидкого стекла и Дыхание' : 'Liquid Glass Physics & Breathing', style: TextStyle(color: txt, fontWeight: FontWeight.bold, fontSize: 15)),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(ru ? 'Режим «Дыхание» (единый пульс)' : 'Breathing Mode (Living Pulse)', style: TextStyle(color: txt, fontSize: 13)),
-                value: widget.breathingEnabled,
-                activeThumbColor: accent,
-                onChanged: widget.onBreathingChanged,
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(ru ? 'Живой блик от наклона телефона' : 'Gyroscope Glass Specular', style: TextStyle(color: txt, fontSize: 13)),
-                value: widget.gyroEnabled,
-                activeThumbColor: accent,
-                onChanged: widget.onGyroChanged,
-              ),
-              _physSlider(ru ? 'Сила размытия (Blur)' : 'Blur Sigma', widget.blurSigma, 0, 32, accent, txt,
-                  (v) => widget.onGlassPhysicsChanged(widget.cardRadius, v, widget.glassOpacity, widget.borderWidth, widget.rimStrength, widget.glowStrength, widget.shadowStrength)),
-              _physSlider(ru ? 'Плотность линзы' : 'Glass Opacity', widget.glassOpacity, 0.02, 0.55, accent, txt,
-                  (v) => widget.onGlassPhysicsChanged(widget.cardRadius, widget.blurSigma, v, widget.borderWidth, widget.rimStrength, widget.glowStrength, widget.shadowStrength)),
-              _physSlider(ru ? 'Толщина обводки' : 'Border Width', widget.borderWidth, 0.0, 3.0, accent, txt,
-                  (v) => widget.onGlassPhysicsChanged(widget.cardRadius, widget.blurSigma, widget.glassOpacity, v, widget.rimStrength, widget.glowStrength, widget.shadowStrength)),
-              _physSlider(ru ? 'Световая фаска (блик)' : 'Optical Rim', widget.rimStrength, 0.0, 1.8, accent, txt,
-                  (v) => widget.onGlassPhysicsChanged(widget.cardRadius, widget.blurSigma, widget.glassOpacity, widget.borderWidth, v, widget.glowStrength, widget.shadowStrength)),
-              _physSlider(ru ? 'Сияние контуров (Glow)' : 'Neon Glow', widget.glowStrength, 0.0, 0.85, accent, txt,
-                  (v) => widget.onGlassPhysicsChanged(widget.cardRadius, widget.blurSigma, widget.glassOpacity, widget.borderWidth, widget.rimStrength, v, widget.shadowStrength)),
-              _physSlider(ru ? 'Глубина тени' : 'Shadow Depth', widget.shadowStrength, 0.0, 1.8, accent, txt,
-                  (v) => widget.onGlassPhysicsChanged(widget.cardRadius, widget.blurSigma, widget.glassOpacity, widget.borderWidth, widget.rimStrength, widget.glowStrength, v)),
-              _physSlider(ru ? 'Скругление углов' : 'Corner Radius', widget.cardRadius, 6, 30, accent, txt,
-                  (v) => widget.onGlassPhysicsChanged(v, widget.blurSigma, widget.glassOpacity, widget.borderWidth, widget.rimStrength, widget.glowStrength, widget.shadowStrength)),
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(ru ? 'Режим «Дыхание» (единый пульс)' : 'Breathing Mode (Living Pulse)', style: TextStyle(color: txt, fontSize: 13)), value: widget.breathingEnabled, activeThumbColor: accent, onChanged: widget.onBreathingChanged),
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(ru ? 'Живой блик от наклона телефона' : 'Gyroscope Glass Specular', style: TextStyle(color: txt, fontSize: 13)), value: widget.gyroEnabled, activeThumbColor: accent, onChanged: widget.onGyroChanged),
+              _physSlider(ru ? 'Сила размытия (Blur)' : 'Blur Sigma', widget.blurSigma, 0, 32, accent, txt, (v) => widget.onGlassPhysicsChanged(widget.cardRadius, v, widget.glassOpacity, widget.borderWidth, widget.rimStrength, widget.glowStrength, widget.shadowStrength)),
+              _physSlider(ru ? 'Плотность линзы' : 'Glass Opacity', widget.glassOpacity, 0.02, 0.55, accent, txt, (v) => widget.onGlassPhysicsChanged(widget.cardRadius, widget.blurSigma, v, widget.borderWidth, widget.rimStrength, widget.glowStrength, widget.shadowStrength)),
+              _physSlider(ru ? 'Толщина обводки' : 'Border Width', widget.borderWidth, 0.0, 3.0, accent, txt, (v) => widget.onGlassPhysicsChanged(widget.cardRadius, widget.blurSigma, widget.glassOpacity, v, widget.rimStrength, widget.glowStrength, widget.shadowStrength)),
+              _physSlider(ru ? 'Световая фаска (блик)' : 'Optical Rim', widget.rimStrength, 0.0, 1.8, accent, txt, (v) => widget.onGlassPhysicsChanged(widget.cardRadius, widget.blurSigma, widget.glassOpacity, widget.borderWidth, v, widget.glowStrength, widget.shadowStrength)),
+              _physSlider(ru ? 'Сияние контуров (Glow)' : 'Neon Glow', widget.glowStrength, 0.0, 0.85, accent, txt, (v) => widget.onGlassPhysicsChanged(widget.cardRadius, widget.blurSigma, widget.glassOpacity, widget.borderWidth, widget.rimStrength, v, widget.shadowStrength)),
+              _physSlider(ru ? 'Глубина тени' : 'Shadow Depth', widget.shadowStrength, 0.0, 1.8, accent, txt, (v) => widget.onGlassPhysicsChanged(widget.cardRadius, widget.blurSigma, widget.glassOpacity, widget.borderWidth, widget.rimStrength, widget.glowStrength, v)),
+              _physSlider(ru ? 'Скругление углов' : 'Corner Radius', widget.cardRadius, 6, 30, accent, txt, (v) => widget.onGlassPhysicsChanged(v, widget.blurSigma, widget.glassOpacity, widget.borderWidth, widget.rimStrength, widget.glowStrength, widget.shadowStrength)),
             ],
           ),
         ),
@@ -652,22 +554,13 @@ class _SettingsTabState extends State<SettingsTab> {
             children: [
               Text(ru ? 'Текст и конструктор анимаций' : 'Typography & Motion Lab', style: TextStyle(color: txt, fontWeight: FontWeight.bold, fontSize: 15)),
               const SizedBox(height: 8),
-              _physSlider(ru ? 'Размер шрифта' : 'Font Size', widget.fontSize, 12, 20, accent, txt,
-                  (v) => widget.onTypographyChanged(v, widget.fontStyleIndex, widget.letterSpacing)),
-              _physSlider(ru ? 'Интервал букв' : 'Letter Spacing', widget.letterSpacing, -0.3, 1.8, accent, txt,
-                  (v) => widget.onTypographyChanged(widget.fontSize, widget.fontStyleIndex, v)),
+              _physSlider(ru ? 'Размер шрифта' : 'Font Size', widget.fontSize, 12, 20, accent, txt, (v) => widget.onTypographyChanged(v, widget.fontStyleIndex, widget.letterSpacing)),
+              _physSlider(ru ? 'Интервал букв' : 'Letter Spacing', widget.letterSpacing, -0.3, 1.8, accent, txt, (v) => widget.onTypographyChanged(widget.fontSize, widget.fontStyleIndex, v)),
               Wrap(
                 spacing: 6,
                 children: List.generate(4, (i) {
                   final labels = ru ? ['Обычный', 'Тонкий', 'Строгий', 'Моно'] : ['Clean', 'Light', 'Bold', 'Mono'];
-                  return DaskayButton(
-                    accent: accent,
-                    primary: widget.fontStyleIndex == i,
-                    isLight: isLight,
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    onTap: () => widget.onTypographyChanged(widget.fontSize, i, widget.letterSpacing),
-                    child: Text(labels[i], style: const TextStyle(fontSize: 11)),
-                  );
+                  return DaskayButton(accent: accent, primary: widget.fontStyleIndex == i, isLight: isLight, padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6), onTap: () => widget.onTypographyChanged(widget.fontSize, i, widget.letterSpacing), child: Text(labels[i], style: const TextStyle(fontSize: 11)));
                 }),
               ),
               const SizedBox(height: 12),
@@ -677,34 +570,19 @@ class _SettingsTabState extends State<SettingsTab> {
                 spacing: 6,
                 runSpacing: 6,
                 children: List.generate(5, (i) {
-                  final modes = ru
-                      ? ['Жидкий морф', 'Параллакс', '3D Призма', 'Шёлк', 'Своя']
-                      : ['Liquid Morph', 'Parallax', '3D Prism', 'Silk', 'Custom'];
-                  return DaskayButton(
-                    accent: accent,
-                    primary: widget.transitionStyle == i,
-                    isLight: isLight,
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    onTap: () => widget.onTransitionChanged(i),
-                    child: Text(modes[i], style: const TextStyle(fontSize: 11)),
-                  );
+                  final modes = ru ? ['Жидкий морф', 'Параллакс', '3D Призма', 'Шёлк', 'Своя'] : ['Liquid Morph', 'Parallax', '3D Prism', 'Silk', 'Custom'];
+                  return DaskayButton(accent: accent, primary: widget.transitionStyle == i, isLight: isLight, padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6), onTap: () => widget.onTransitionChanged(i), child: Text(modes[i], style: const TextStyle(fontSize: 11)));
                 }),
               ),
               if (widget.transitionStyle == 4) ...[
                 const SizedBox(height: 8),
-                _physSlider(ru ? 'Скорость перехода (мс)' : 'Transition Speed (ms)', widget.customAnimDurationMs.toDouble(), 150, 900, accent, txt,
-                    (v) => widget.onCustomAnimChanged(v.round(), widget.customAnimCurve, widget.customSlideX, widget.customSlideY, widget.customZoomFrom, widget.customTiltAngle, widget.popupDurationMs)),
-                _physSlider(ru ? 'Сдвиг по X' : 'Slide X', widget.customSlideX, -0.5, 0.5, accent, txt,
-                    (v) => widget.onCustomAnimChanged(widget.customAnimDurationMs, widget.customAnimCurve, v, widget.customSlideY, widget.customZoomFrom, widget.customTiltAngle, widget.popupDurationMs)),
-                _physSlider(ru ? 'Сдвиг по Y' : 'Slide Y', widget.customSlideY, -0.5, 0.5, accent, txt,
-                    (v) => widget.onCustomAnimChanged(widget.customAnimDurationMs, widget.customAnimCurve, widget.customSlideX, v, widget.customZoomFrom, widget.customTiltAngle, widget.popupDurationMs)),
-                _physSlider(ru ? 'Масштаб вылета' : 'Zoom Scale', widget.customZoomFrom, 0.75, 1.0, accent, txt,
-                    (v) => widget.onCustomAnimChanged(widget.customAnimDurationMs, widget.customAnimCurve, widget.customSlideX, widget.customSlideY, v, widget.customTiltAngle, widget.popupDurationMs)),
-                _physSlider(ru ? '3D-наклон' : '3D Tilt', widget.customTiltAngle, 0.0, 0.6, accent, txt,
-                    (v) => widget.onCustomAnimChanged(widget.customAnimDurationMs, widget.customAnimCurve, widget.customSlideX, widget.customSlideY, widget.customZoomFrom, v, widget.popupDurationMs)),
+                _physSlider(ru ? 'Скорость перехода (мс)' : 'Transition Speed (ms)', widget.customAnimDurationMs.toDouble(), 150, 900, accent, txt, (v) => widget.onCustomAnimChanged(v.round(), widget.customAnimCurve, widget.customSlideX, widget.customSlideY, widget.customZoomFrom, widget.customTiltAngle, widget.popupDurationMs)),
+                _physSlider(ru ? 'Сдвиг по X' : 'Slide X', widget.customSlideX, -0.5, 0.5, accent, txt, (v) => widget.onCustomAnimChanged(widget.customAnimDurationMs, widget.customAnimCurve, v, widget.customSlideY, widget.customZoomFrom, widget.customTiltAngle, widget.popupDurationMs)),
+                _physSlider(ru ? 'Сдвиг по Y' : 'Slide Y', widget.customSlideY, -0.5, 0.5, accent, txt, (v) => widget.onCustomAnimChanged(widget.customAnimDurationMs, widget.customAnimCurve, widget.customSlideX, v, widget.customZoomFrom, widget.customTiltAngle, widget.popupDurationMs)),
+                _physSlider(ru ? 'Масштаб вылета' : 'Zoom Scale', widget.customZoomFrom, 0.75, 1.0, accent, txt, (v) => widget.onCustomAnimChanged(widget.customAnimDurationMs, widget.customAnimCurve, widget.customSlideX, widget.customSlideY, v, widget.customTiltAngle, widget.popupDurationMs)),
+                _physSlider(ru ? '3D-наклон' : '3D Tilt', widget.customTiltAngle, 0.0, 0.6, accent, txt, (v) => widget.onCustomAnimChanged(widget.customAnimDurationMs, widget.customAnimCurve, widget.customSlideX, widget.customSlideY, widget.customZoomFrom, v, widget.popupDurationMs)),
               ],
-              _physSlider(ru ? 'Плавность открытия окон (мс)' : 'Popup & Sheet Speed (ms)', widget.popupDurationMs.toDouble(), 200, 750, accent, txt,
-                  (v) => widget.onCustomAnimChanged(widget.customAnimDurationMs, widget.customAnimCurve, widget.customSlideX, widget.customSlideY, widget.customZoomFrom, widget.customTiltAngle, v.round())),
+              _physSlider(ru ? 'Плавность открытия окон (мс)' : 'Popup & Sheet Speed (ms)', widget.popupDurationMs.toDouble(), 200, 750, accent, txt, (v) => widget.onCustomAnimChanged(widget.customAnimDurationMs, widget.customAnimCurve, widget.customSlideX, widget.customSlideY, widget.customZoomFrom, widget.customTiltAngle, v.round())),
             ],
           ),
         ),
@@ -724,59 +602,17 @@ class _SettingsTabState extends State<SettingsTab> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(ru ? 'Умные функции и перевод' : 'Smart Features & Translation', style: TextStyle(color: txt, fontWeight: FontWeight.bold, fontSize: 15)),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(ru ? 'Эхо перевода при наборе' : 'Live Ghost Translation Preview', style: TextStyle(color: txt, fontSize: 13)),
-                value: widget.liveGhostPreview,
-                activeThumbColor: accent,
-                onChanged: widget.onLiveGhostChanged,
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(ru ? 'Авто-скрытие панелей при скролле' : 'Auto-Zen Scroll Hide', style: TextStyle(color: txt, fontSize: 13)),
-                value: widget.autoZenScroll,
-                activeThumbColor: accent,
-                onChanged: widget.onAutoZenChanged,
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(ru ? 'Циркадная авто-тема (день/ночь)' : 'Circadian Auto Theme', style: TextStyle(color: txt, fontSize: 13)),
-                value: widget.autoCircadian,
-                activeThumbColor: accent,
-                onChanged: widget.onCircadianChanged,
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(ru ? 'Озвучивать перевод голосом' : 'Auto Voice Readout', style: TextStyle(color: txt, fontSize: 13)),
-                value: widget.autoSpeak,
-                activeThumbColor: accent,
-                onChanged: widget.onAutoSpeakChanged,
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(ru ? 'Вход по отпечатку / FaceID' : 'Biometric App Lock', style: TextStyle(color: txt, fontSize: 13)),
-                value: widget.biometricLock,
-                activeThumbColor: accent,
-                onChanged: widget.onBiometricChanged,
-              ),
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(ru ? 'Эхо перевода при наборе' : 'Live Ghost Translation Preview', style: TextStyle(color: txt, fontSize: 13)), value: widget.liveGhostPreview, activeThumbColor: accent, onChanged: widget.onLiveGhostChanged),
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(ru ? 'Авто-скрытие панелей при скролле' : 'Auto-Zen Scroll Hide', style: TextStyle(color: txt, fontSize: 13)), value: widget.autoZenScroll, activeThumbColor: accent, onChanged: widget.onAutoZenChanged),
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(ru ? 'Циркадная авто-тема (день/ночь)' : 'Circadian Auto Theme', style: TextStyle(color: txt, fontSize: 13)), value: widget.autoCircadian, activeThumbColor: accent, onChanged: widget.onCircadianChanged),
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(ru ? 'Озвучивать перевод голосом' : 'Auto Voice Readout', style: TextStyle(color: txt, fontSize: 13)), value: widget.autoSpeak, activeThumbColor: accent, onChanged: widget.onAutoSpeakChanged),
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(ru ? 'Вход по отпечатку / FaceID' : 'Biometric App Lock', style: TextStyle(color: txt, fontSize: 13)), value: widget.biometricLock, activeThumbColor: accent, onChanged: widget.onBiometricChanged),
               const SizedBox(height: 8),
               Row(
                 children: [
-                  DaskayButton(
-                    accent: accent,
-                    primary: false,
-                    isLight: isLight,
-                    onTap: () => widget.onLangChanged(!ru),
-                    child: Text(ru ? 'Язык: Русский' : 'Language: English', style: const TextStyle(fontSize: 12)),
-                  ),
+                  DaskayButton(accent: accent, primary: false, isLight: isLight, onTap: () => widget.onLangChanged(!ru), child: Text(ru ? 'Язык: Русский' : 'Language: English', style: const TextStyle(fontSize: 12))),
                   const SizedBox(width: 10),
-                  DaskayButton(
-                    accent: Colors.redAccent,
-                    primary: false,
-                    isLight: isLight,
-                    onTap: widget.onClearChat,
-                    child: Text(ru ? 'Очистить чат' : 'Clear Chat', style: const TextStyle(fontSize: 12)),
-                  ),
+                  DaskayButton(accent: Colors.redAccent, primary: false, isLight: isLight, onTap: widget.onClearChat, child: Text(ru ? 'Очистить чат' : 'Clear Chat', style: const TextStyle(fontSize: 12))),
                 ],
               ),
             ],
@@ -800,13 +636,7 @@ class _SettingsTabState extends State<SettingsTab> {
             ],
           ),
         ),
-        Slider(
-          value: val.clamp(min, max),
-          min: min,
-          max: max,
-          activeColor: accent,
-          onChanged: onChanged,
-        ),
+        Slider(value: val.clamp(min, max), min: min, max: max, activeColor: accent, onChanged: onChanged),
       ],
     );
   }
