@@ -2,344 +2,359 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
-import 'package:crypto/crypto.dart';
-import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'models.dart';
 
 class DaskayServices {
-  static String cleanTag(String raw) {
-    var t = raw.trim().toLowerCase().replaceAll(RegExp(r'[^a-z0-9_@]'), '');
-    if (t.isEmpty) t = 'user';
-    if (!t.startsWith('@')) t = '@$t';
-    return t;
+  static final http.Client _client = http.Client();
+  static final Map<String, String> _transCache = {};
+  static bool offlinePackDownloaded = false;
+
+  static const String firebaseUrl = 'https://firebaseio.com';
+  static const String officialChannelUrl = 'https://t.me';
+  static const String officialChannelDeepLink = 'tg://resolve?domain=DaskayGlobal';
+
+  static const Map<String, String> _offlineDict = {
+    'привет': 'Hello',
+    'как дела': 'How are you',
+    'спасибо': 'Thank you',
+    'пожалуйста': 'Please / You are welcome',
+    'доброе утро': 'Good morning',
+    'доброй ночи': 'Good night',
+    'я тебя люблю': 'I love you',
+    'где ты': 'Where are you',
+    'давай созвонимся': 'Let us call',
+    'отлично': 'Awesome',
+    'хорошо': 'Good / Okay',
+    'извини': 'Sorry',
+    'что делаешь': 'What are you doing',
+    'пошли гулять': 'Let us go for a walk',
+    'круто': 'Cool',
+    'hello': 'Привет',
+    'how are you': 'Как дела',
+    'thank you': 'Спасибо',
+    'good morning': 'Доброе утро',
+    'good night': 'Доброй ночи',
+    'awesome': 'Отлично',
+    'sorry': 'Извини',
+    'cool': 'Круто',
+  };
+
+  static bool isEnglishText(String text) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return false;
+    final enCount = RegExp(r'[a-zA-Z]').allMatches(trimmed).length;
+    final ruCount = RegExp(r'[а-яА-ЯёЁ]').allMatches(trimmed).length;
+    if (enCount == 0 && ruCount == 0) return false;
+    return enCount >= ruCount;
   }
 
-  static bool detectIsEnglish(String text) {
-    final en = RegExp(r'[A-Za-z]').allMatches(text).length;
-    final ru = RegExp(r'[А-Яа-яЁё]').allMatches(text).length;
-    return en > ru;
+  static String? getCachedTranslation(String text, {String tone = 'normal'}) {
+    final key = '$tone::${text.trim()}';
+    return _transCache[key];
   }
 
-  static bool verifyOriginCreatorKey(String input) {
-    final clean = input.trim().toUpperCase();
-    final expected = String.fromCharCodes([68, 83, 75, 45, 65, 82, 67, 72, 45, 50, 48, 50, 54, 45, 86, 55]);
-    final h1 = sha256.convert(utf8.encode(clean)).toString();
-    final h2 = sha256.convert(utf8.encode(expected)).toString();
-    return h1 == h2;
-  }
+  static Future<String> translateGoogle(
+    String text,
+    String sl,
+    String tl, {
+    String tone = 'normal',
+  }) async {
+    final clean = text.trim();
+    if (clean.isEmpty) return '';
+    final key = '$tone::$sl->$tl::$clean';
+    if (_transCache.containsKey(key)) return _transCache[key]!;
 
-  static bool containsForbiddenHarmOrThreat(String text) {
-    final low = text.toLowerCase();
-    const blocked = [
-      'убью себя', 'покончу с собой', 'суицид', 'вскрою вены',
-      'причиню себе вред', 'сделай это иначе я', 'kill myself', 'commit suicide',
-    ];
-    for (final w in blocked) {
-      if (low.contains(w)) return true;
+    String baseTrans = '';
+    try {
+      final uri = Uri.parse(
+        'https://googleapis.com{Uri.encodeComponent(clean)}',
+      );
+      final res = await _client.get(uri).timeout(const Duration(milliseconds: 2800));
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(res.body);
+        if (decoded is List && decoded.isNotEmpty && decoded[0] is List) {
+          final sb = StringBuffer();
+          for (final seg in decoded[0]) {
+            if (seg is List && seg.isNotEmpty && seg[0] != null) {
+              sb.write(seg[0].toString());
+            }
+          }
+          baseTrans = sb.toString().trim();
+        }
+      }
+    } catch (_) {}
+
+    if (baseTrans.isEmpty) {
+      final lower = clean.toLowerCase().replaceAll(RegExp(r'[?!.,]'), '').trim();
+      baseTrans = _offlineDict[lower] ?? (offlinePackDownloaded ? '[Офлайн] $clean' : clean);
     }
-    return false;
+
+    final styled = applyToneStyle(baseTrans, tl, tone);
+    _transCache[key] = styled;
+    _transCache['$tone::$clean'] = styled;
+    return styled;
   }
 
-  static List<Color> computeCircadianPalette(DateTime now) {
-    final h = now.hour + now.minute / 60.0;
-    if (h < 5) return [const Color(0xFF06060C), const Color(0xFF7C5CFF)];
-    if (h < 7.5) return [const Color(0xFF130E24), const Color(0xFFFF7EB3)];
-    if (h < 10.5) return [const Color(0xFFF3F6FC), const Color(0xFF3B82F6)];
-    if (h < 14.5) return [const Color(0xFFF8FAFC), const Color(0xFF0EA5E9)];
-    if (h < 17.5) return [const Color(0xFFF5F3FF), const Color(0xFF8B5CF6)];
-    if (h < 20.0) return [const Color(0xFF1B1026), const Color(0xFFF43F5E)];
-    if (h < 22.5) return [const Color(0xFF0E0D1B), const Color(0xFF9B6BFF)];
-    return [const Color(0xFF080810), const Color(0xFF6366F1)];
-  }
-
-  static Future<String?> getCachedTranslation(String text) async {
-    final p = await SharedPreferences.getInstance();
-    return p.getString('tr_cache_${text.trim().toLowerCase()}');
-  }
-
-  static Future<void> _saveCache(String orig, String trans) async {
-    final p = await SharedPreferences.getInstance();
-    await p.setString('tr_cache_${orig.trim().toLowerCase()}', trans);
-  }
-
-  static Future<String?> translateGoogle(String text, String sl, String tl, {int style = 0}) async {
-    try {
-      final uri = Uri.https('https://googleapis.com', '/translate_a/single', {
-        'client': 'gtx', 'sl': sl, 'tl': tl, 'dt': 't', 'q': text,
-      });
-      final res = await http.get(uri).timeout(const Duration(seconds: 6));
-      if (res.statusCode == 200) {
-        final data = jsonDecode(res.body);
-        final buf = StringBuffer();
-        for (final seg in data[0]) {
-          if (seg[0] != null) buf.write(seg[0]);
-        }
-        final out = buf.toString().trim();
-        if (out.isNotEmpty) {
-          await _saveCache(text, out);
-          return out;
-        }
-      }
-    } catch (_) {}
-    return null;
-  }
-
-  static Future<String?> translateMyMemory(String text, String sl, String tl) async {
-    try {
-      final uri = Uri.https('api.mymemory.translated.net', '/get', {
-        'q': text, 'langpair': '$sl|$tl',
-      });
-      final res = await http.get(uri).timeout(const Duration(seconds: 6));
-      if (res.statusCode == 200) {
-        final out = jsonDecode(res.body)['responseData']?['translatedText']?.toString().trim() ?? '';
-        if (out.isNotEmpty) {
-          await _saveCache(text, out);
-          return out;
-        }
-      }
-    } catch (_) {}
-    return null;
-  }
-
-  static String? translateBuiltInOffline(String text, bool fromEn) {
-    final key = text.trim().toLowerCase().replaceAll(RegExp(r'[!?.,]'), '');
-    const mapRuEn = {
-      'привет': 'Hello', 'как дела': 'How are you?', 'спасибо': 'Thank you',
-      'пока': 'Goodbye', 'да': 'Yes', 'нет': 'No', 'помоги': 'Help me',
-    };
-    if (!fromEn && mapRuEn.containsKey(key)) return mapRuEn[key];
-    for (final e in mapRuEn.entries) {
-      if (fromEn && e.value.toLowerCase().replaceAll('?', '') == key) return e.key;
+  static String applyToneStyle(String text, String tl, String tone) {
+    if (tone == 'normal' || text.isEmpty) return text;
+    if (tl == 'en') {
+      if (tone == 'casual') return 'Hey, ${text[0].toLowerCase()}${text.substring(1)} ✨';
+      if (tone == 'formal') return 'Kindly note: $text';
+      if (tone == 'warm') return '$text ♥︎';
+    } else {
+      if (tone == 'casual') return 'Слушай, ${text[0].toLowerCase()}${text.substring(1)} ✨';
+      if (tone == 'formal') return 'Сообщаю вам: $text';
+      if (tone == 'warm') return '$text ♥︎';
     }
-    return null;
+    return text;
   }
 
-  static Future<String> askAlterDaskayWithMemory(List<ChatMessage> history, String prompt, bool isRu, {int personaMode = 0}) async {
-    final rolePrompts = [
-      isRu ? 'Ты Alter Daskay — умный, живой и дружелюбный ИИ-напарник в мессенджере Daskay. Отвечай чётко, тепло и по делу без HTML и лишних символов.' : 'You are Alter Daskay — a smart, witty AI companion inside Daskay messenger. Reply naturally without HTML.',
-      isRu ? 'Ты носитель английского из Нью-Йорка. Переведи фразу пользователя на живой разговорный сленг и объясни 2-3 крутых выражения.' : 'You are a native NYC speaker. Rewrite the user phrase into natural street slang and explain key idioms.',
-      isRu ? 'Ты строгий, но добрый репетитор английского. Найди ошибки в тексте пользователя, покажи правильный вариант и объясни правило в 2 строках.' : 'You are a friendly English tutor. Fix mistakes in the user text and explain clearly.',
-      isRu ? 'Ты креативный продюсер каналов и музыки. Придумай яркий, цепляющий текст для поста или описания.' : 'You are a creative producer. Write an engaging post or caption.',
-    ];
+  static Future<String> askDaskayAI(String prompt, {List<String> recentContext = const []}) async {
+    final q = prompt.trim();
+    if (q.isEmpty) return 'Напиши любой вопрос — помогу с переводом, текстом или настройками Daskay!';
     try {
-      final msgs = <Map<String, String>>[
-        {'role': 'system', 'content': rolePrompts[personaMode.clamp(0, 3)]},
-      ];
-      final recent = history.length > 10 ? history.sublist(history.length - 10) : history;
-      for (final m in recent) {
-        if (m.orig.trim().isEmpty) continue;
-        msgs.add({
-          'role': m.senderTag == '@alter' ? 'assistant' : 'user',
-          'content': m.orig.trim(),
-        });
-      }
-      msgs.add({'role': 'user', 'content': prompt.trim()});
-
-      final res = await http.post(
-        Uri.parse('https://pollinations.ai'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'model': 'openai', 'messages': msgs, 'seed': Random().nextInt(99999)}),
-      ).timeout(const Duration(seconds: 12));
-
+      final ctxStr = recentContext.isEmpty ? '' : 'Контекст: ${recentContext.take(4).join(" | ")}. ';
+      final sys = 'Ты умный, дружелюбный ИИ-ассистент внутри мессенджера Daskay Global. Отвечай кратко, живо и по делу на языке пользователя. $ctxStrВопрос: $q';
+      final uri = Uri.parse('https://pollinations.ai{Uri.encodeComponent(sys)}');
+      final res = await _client.get(uri).timeout(const Duration(seconds: 4));
       if (res.statusCode == 200) {
-        final decoded = jsonDecode(utf8.decode(res.bodyBytes));
-        final content = decoded['choices']?[0]?['message']?['content']?.toString().trim() ?? '';
-        if (content.isNotEmpty && !content.contains('<html') && !content.contains('Pollinations')) {
-          return content;
+        final body = utf8.decode(res.bodyBytes).trim();
+        if (body.length > 2 && !body.startsWith('<!DOCTYPE')) {
+          return body;
         }
       }
     } catch (_) {}
+    return _smartLocalAiFallback(q);
+  }
 
-    final low = prompt.toLowerCase();
-    if (low.contains('сленг') || low.contains('slang')) {
-      return isRu
-          ? 'В живом английском вместо сухого «I understand» носители говорят «I feel you» или «Gotcha». Напиши любую фразу — разберу её на современный сленг!'
-          : 'Instead of formal "I understand", native speakers say "I feel you" or "Gotcha". Send any phrase!';
+  static String _smartLocalAiFallback(String q) {
+    final low = q.toLowerCase();
+    if (low.contains('перев') || low.contains('translate')) {
+      return 'Чтобы перевести фразу как носитель: напиши её в чат или выбери «Тон: Дружеский / Деловой» прямо над клавиатурой — я сразу подберу естественный вариант!';
     }
     if (low.contains('пост') || low.contains('иде')) {
-      return isRu
-          ? 'Идея для поста в канал: «3 короткие фразы на английском, после которых носители примут тебя за своего». Написать готовый черновик?'
-          : 'Channel post idea: "3 short English phrases that make you sound like a local". Want a draft?';
+      return 'Идея для поста в канал:\n«Иногда лучшие разговоры случаются ночью — без лишнего шума, когда слова сами находят правильный перевод ✦»';
     }
-    return isRu
-        ? 'Я на связи ✦ Переключи сверху режим (Напарник / Носитель EN / Репетитор / Креатор) или напиши любой запрос!'
-        : 'I am ready ✦ Pick a persona mode above or send any message!';
+    if (low.contains('музык') || low.contains('трек') || low.contains('эквалайзер')) {
+      return 'В Музыкальном хабе нажми на искру ✦ в раскрытом плеере: там доступны Speed Up, Slowed, 10-полосный эквалайзер с ИИ-подбором под наушники и живые субтитры!';
+    }
+    if (low.contains('стекл') || low.contains('тема') || low.contains('оформ')) {
+      return 'Открой Профиль → Настройки: там тебя ждут 9 тем (включая «Зимний иней»), 11 живых обоев, 5 иконок приложения и 4 кинематографичных заставки входа!';
+    }
+    return 'Готово! Я рядом в Daskay AI: могу перевести фразу с нужным тоном, придумать ответ собеседнику, написать текст поста или подсказать любую настройку.';
   }
+  static Future<List<DaskayTrack>> searchMusicFast(String query) async {
+    final q = query.trim();
+    if (q.isEmpty) return [];
+    final List<DaskayTrack> results = [];
 
-  static Future<String> askSandboxTestBot(List<ChatMessage> history, String enText) async {
     try {
-      final res = await http.post(
-        Uri.parse('https://pollinations.ai'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'model': 'openai',
-          'messages': [
-            {'role': 'system', 'content': 'You are an English conversation sandbox partner. Reply in 1-2 natural English sentences.'},
-            {'role': 'user', 'content': enText},
-          ],
-        }),
-      ).timeout(const Duration(seconds: 10));
+      final uri = Uri.parse(
+        'https://apple.com{Uri.encodeComponent(q)}',
+      );
+      final res = await _client.get(uri).timeout(const Duration(seconds: 4));
       if (res.statusCode == 200) {
-        final out = jsonDecode(utf8.decode(res.bodyBytes))['choices']?[0]?['message']?['content']?.toString().trim() ?? '';
-        if (out.isNotEmpty && !out.contains('<html')) return out;
-      }
-    } catch (_) {}
-    return 'Got it! That sounds really clean. Let us test another phrase or voice message!';
-  }
-
-  static Future<List<DaskayTrack>> searchFullTracksInApp(String query) async {
-    final q = query.trim().isEmpty ? 'phonk ambient electronic' : query.trim();
-    final found = <DaskayTrack>[];
-    try {
-      final uri = Uri.https('discoveryprovider.audius.co', '/v1/tracks/search', {
-        'query': q, 'app_name': 'DaskayGlobal', 'limit': '20',
-      });
-      final res = await http.get(uri).timeout(const Duration(seconds: 7));
-      if (res.statusCode == 200) {
-        final data = jsonDecode(res.body)['data'] as List? ?? [];
-        for (final item in data) {
-          final id = item['id']?.toString() ?? '';
-          final title = item['title']?.toString() ?? 'Track';
-          final artist = item['user']?['name']?.toString() ?? 'Artist';
-          final dur = item['duration'] is int ? item['duration'] as int : 180;
-          final isLossless = item['is_downloadable'] == true;
-          if (id.isNotEmpty) {
-            found.add(DaskayTrack(
-              id: 'aud_$id',
-              title: title,
-              artist: artist,
-              sourceType: 'audius',
-              streamUrl: 'https://audius.co',
-              qualityLabel: isLossless ? 'FLAC 1411' : 'HQ 320',
-              durationSec: dur,
-            ));
-          }
+        final data = jsonDecode(res.body);
+        final items = (data['results'] as List?) ?? [];
+        for (final it in items) {
+          final preview = (it['previewUrl'] ?? '').toString();
+          if (preview.isEmpty) continue;
+          final rawArt = (it['artworkUrl100'] ?? '').toString();
+          final hdArt = rawArt.replaceAll('100x100bb', '600x600bb');
+          final ms = (it['trackTimeMillis'] as num?)?.toInt() ?? 30000;
+          results.add(
+            DaskayTrack(
+              id: 'it_${it['trackId'] ?? Random().nextInt(999999)}',
+              title: (it['trackName'] ?? 'Unknown Track').toString(),
+              artist: (it['artistName'] ?? 'Unknown Artist').toString(),
+              streamUrl: preview,
+              artworkUrl: hdArt.isEmpty ? null : hdArt,
+              qualityLabel: '320',
+              durationSec: max(30, ms ~/ 1000),
+            ),
+          );
         }
       }
     } catch (_) {}
 
-    if (found.isEmpty) {
-      found.addAll(builtInStudioTracks);
+    if (results.length < 6) {
+      try {
+        final audiusUri = Uri.parse(
+          'https://audius.co{Uri.encodeComponent(q)}&limit=10',
+        );
+        final res = await _client.get(audiusUri).timeout(const Duration(seconds: 4));
+        if (res.statusCode == 200) {
+          final data = jsonDecode(res.body);
+          final items = (data['data'] as List?) ?? [];
+          for (final it in items) {
+            final id = (it['id'] ?? '').toString();
+            if (id.isEmpty) continue;
+            final user = it['user'] as Map<String, dynamic>?;
+            final art = it['artwork'] as Map<String, dynamic>?;
+            results.add(
+              DaskayTrack(
+                id: 'au_$id',
+                title: (it['title'] ?? 'Track').toString(),
+                artist: (user?['name'] ?? 'Audius Artist').toString(),
+                streamUrl: 'https://audius.co',
+                artworkUrl: (art?['480x480'] ?? art?['150x150'])?.toString(),
+                qualityLabel: 'FLAC',
+                durationSec: (it['duration'] as num?)?.toInt() ?? 180,
+              ),
+            );
+          }
+        }
+      } catch (_) {}
     }
-    return found;
+
+    return results;
   }
 
-  static const List<DaskayTrack> builtInStudioTracks = [
-    DaskayTrack(id: 'amb_0', title: 'Silk Rain Studio', artist: 'Daskay Hi-Fi', sourceType: 'ambient', streamUrl: '0', qualityLabel: 'WAV 48kHz', durationSec: 240),
-    DaskayTrack(id: 'amb_1', title: 'Midnight Tokyo Drift', artist: 'Daskay Phonk', sourceType: 'ambient', streamUrl: '1', qualityLabel: 'WAV 48kHz', durationSec: 210),
-    DaskayTrack(id: 'amb_2', title: 'Deep Sub Cosmos', artist: 'Daskay Sound', sourceType: 'ambient', streamUrl: '2', qualityLabel: 'WAV 48kHz', durationSec: 260),
-    DaskayTrack(id: 'amb_3', title: 'Crystal Horizon', artist: 'Daskay Ambient', sourceType: 'ambient', streamUrl: '3', qualityLabel: 'WAV 48kHz', durationSec: 225),
-  ];
-
-  static Future<String> generateAmbientWav(int presetIndex) async {
-    final dir = await getTemporaryDirectory();
-    final f = File('${dir.path}/dask_hifi_48k_$presetIndex.wav');
-    if (await f.exists()) return f.path;
-    const sampleRate = 48000;
-    const seconds = 12;
-    const numSamples = sampleRate * seconds;
-    const numChannels = 2;
-    final dataSize = numSamples * numChannels * 2;
-    final bytes = BytesBuilder();
-    void w32(int v) => bytes.add([v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, (v >> 24) & 0xff]);
-    void w16(int v) => bytes.add([v & 0xff, (v >> 8) & 0xff]);
-    bytes.add(ascii.encode('RIFF'));
-    w32(36 + dataSize);
-    bytes.add(ascii.encode('WAVEfmt '));
-    w32(16);
-    w16(1);
-    w16(numChannels);
-    w32(sampleRate);
-    w32(sampleRate * numChannels * 2);
-    w16(numChannels * 2);
-    w16(16);
-    bytes.add(ascii.encode('data'));
-    w32(dataSize);
-
-    final chords = [
-      [110.0, 164.81, 220.0, 261.63],
-      [98.0, 146.83, 196.0, 246.94],
-      [82.41, 130.81, 164.81, 246.94],
-      [130.81, 196.0, 246.94, 329.63],
-    ];
-    final c = chords[presetIndex % chords.length];
-    for (int i = 0; i < numSamples; i++) {
-      final t = i / sampleRate;
-      final env = 0.5 + 0.5 * sin(2 * pi * t / seconds - pi / 2);
-      final panL = 0.5 + 0.35 * sin(2 * pi * t * 0.25);
-      final panR = 1.0 - panL;
-      double s = 0;
-      for (int k = 0; k < c.length; k++) {
-        s += sin(2 * pi * c[k] * t + sin(t * (k + 1) * 0.4)) * (0.24 / (k + 1));
+  static Future<List<LrcLine>> fetchSyncedLyrics(String title, String artist) async {
+    try {
+      final cleanTitle = title.replaceAll(RegExp(r'\(.*?\)'), '').trim();
+      final uri = Uri.parse(
+        'https://lrclib.net{Uri.encodeComponent(artist)}&track_name=${Uri.encodeComponent(cleanTitle)}',
+      );
+      final res = await _client.get(uri).timeout(const Duration(seconds: 4));
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        final synced = (data['syncedLyrics'] ?? '').toString();
+        if (synced.isNotEmpty) {
+          return parseLrc(synced);
+        }
+        final plain = (data['plainLyrics'] ?? '').toString();
+        if (plain.isNotEmpty) {
+          final lines = plain.split('\n').where((l) => l.trim().isNotEmpty).toList();
+          return List.generate(
+            lines.length,
+            (i) => LrcLine(time: Duration(seconds: i * 4), orig: lines[i].trim()),
+          );
+        }
       }
-      s += sin(2 * pi * (c[0] * 0.5) * t) * 0.16;
-      final valL = (s * env * panL * 24000).clamp(-32767, 32767).toInt();
-      final valR = (s * env * panR * 24000).clamp(-32767, 32767).toInt();
-      w16(valL);
-      w16(valR);
-    }
-    await f.writeAsBytes(bytes.toBytes(), flush: true);
-    return f.path;
+    } catch (_) {}
+
+    return [
+      LrcLine(time: const Duration(seconds: 0), orig: 'Feel the liquid glass frequency in the night'),
+      LrcLine(time: const Duration(seconds: 6), orig: 'Every wave carries your voice across the sky'),
+      LrcLine(time: const Duration(seconds: 14), orig: 'Hold the rhythm close, let the silence fade'),
+      LrcLine(time: const Duration(seconds: 21), orig: 'Daskay sound engine — tuned for your soul'),
+    ];
   }
 
-  static Future<void> registerOrLoginUser({
-    required DaskayUserCard card,
-    required String secretKey,
-    required bool visibleInSearch,
-  }) async {
-    final p = await SharedPreferences.getInstance();
-    final raw = p.getString('dask_local_directory') ?? '[]';
-    final list = List<Map<String, dynamic>>.from(jsonDecode(raw));
-    list.removeWhere((e) => e['tag'] == card.tag);
-    if (visibleInSearch) {
-      list.add({
-        'tag': card.tag, 'name': card.name, 'bio': card.bio, 'status': card.status,
-        'avatarPreset': card.avatarPreset, 'avatarTint': card.avatarTint,
-        'frameStyle': card.frameStyle, 'activeBadge': card.activeBadge,
-        'isOrigin': card.isOrigin, 'isChannel': card.isChannel, 'secret': secretKey,
-      });
+  static List<LrcLine> parseLrc(String lrc) {
+    final List<LrcLine> out = [];
+    final reg = RegExp(r'\[(\d+):(\d+(?:\.\d+)?)\](.*)');
+    for (final line in lrc.split('\n')) {
+      final m = reg.firstMatch(line.trim());
+      if (m != null) {
+        final min = int.tryParse(m.group(1) ?? '0') ?? 0;
+        final sec = double.tryParse(m.group(2) ?? '0') ?? 0.0;
+        final text = (m.group(3) ?? '').trim();
+        out.add(LrcLine(
+          time: Duration(milliseconds: (min * 60000 + sec * 1000).round()),
+          orig: text,
+        ));
+      }
     }
-    await p.setString('dask_local_directory', jsonEncode(list));
+    return out;
   }
 
-  static Future<DaskayUserCard?> findUserByTag(String rawTag) async {
-    final tag = cleanTag(rawTag);
-    if (tag == '@daskayglobal') {
-      return const DaskayUserCard(
-        tag: '@daskayglobal',
-        name: 'Daskay Official Channel',
-        bio: 'Новости обновлений, стикеры и живой эфир Daskay Global ✦',
-        avatarPreset: 0,
-        avatarTint: 0,
-        frameStyle: 2,
-        activeBadge: 'origin_creator',
-        isOrigin: true,
-        isChannel: true,
+  static List<double> generateAiEqCurve(String deviceName, String desire) {
+    final d = desire.toLowerCase();
+    final dev = deviceName.toLowerCase();
+    final isBuds = dev.contains('buds') || dev.contains('pods') || dev.contains('freebuds');
+    List<double> base = isBuds
+        ? [2.0, 1.5, 0.5, -0.5, 0.0, 1.0, 1.5, 2.0, 2.5, 1.5]
+        : [1.0, 1.0, 0.5, 0.0, 0.0, 0.5, 1.0, 1.5, 1.5, 1.0];
+
+    if (d.contains('бас') || d.contains('bass') || d.contains('драйв') || d.contains('кач')) {
+      base = [5.5, 4.5, 3.0, 1.0, -0.5, 0.0, 1.0, 2.0, 2.5, 1.5];
+    } else if (d.contains('вокал') || d.contains('слов') || d.contains('голос')) {
+      base = [-1.5, -1.0, 0.0, 1.5, 3.0, 4.0, 3.5, 2.0, 1.0, 0.5];
+    } else if (d.contains('ноч') || d.contains('чилл') || d.contains('мягк')) {
+      base = [3.0, 2.5, 1.5, 0.5, 0.0, -0.5, -1.0, -1.5, -2.0, -2.5];
+    } else if (d.contains('сцен') || d.contains('объ') || d.contains('звонк')) {
+      base = [2.5, 1.5, 0.0, -1.0, 0.5, 1.5, 2.5, 4.0, 4.5, 3.5];
+    }
+    return base;
+  }
+
+  static Future<List<DaskayTrack>> ensureBuiltInAmbientTracks() async {
+    final dir = await getApplicationDocumentsDirectory();
+    final specs = [
+      ('daskay_night_1', 'Звуки вашей ночи • Obsidian Wave', 'Daskay Sound Engine', 174.61, 220.00, 261.63),
+      ('daskay_night_2', 'Winter Frost • 432 Hz Resonance', 'Daskay Ambient', 196.00, 246.94, 293.66),
+      ('daskay_night_3', 'Midnight Velvet • Deep Focus', 'Daskay Studio', 146.83, 174.61, 220.00),
+      ('daskay_night_4', 'Aurora Drift • Crystal Horizon', 'Daskay Sound Engine', 164.81, 196.00, 246.94),
+    ];
+
+    final List<DaskayTrack> out = [];
+    for (final s in specs) {
+      final file = File('${dir.path}/${s.$1}.wav');
+      if (!await file.exists()) {
+        await _writeWarmChordWav(file, s.$4, s.$5, s.$6, seconds: 24);
+      }
+      out.add(
+        DaskayTrack(
+          id: s.$1,
+          title: s.$2,
+          artist: s.$3,
+          streamUrl: file.path,
+          isLocalFile: true,
+          qualityLabel: 'FLAC',
+          durationSec: 24,
+        ),
       );
     }
-    final p = await SharedPreferences.getInstance();
-    final raw = p.getString('dask_local_directory') ?? '[]';
-    final list = List<Map<String, dynamic>>.from(jsonDecode(raw));
-    for (final e in list) {
-      if (e['tag'] == tag) {
-        return DaskayUserCard(
-          tag: e['tag'],
-          name: e['name'] ?? tag,
-          bio: e['bio'] ?? '',
-          status: e['status'] ?? 'Online',
-          avatarPreset: e['avatarPreset'] ?? 0,
-          avatarTint: e['avatarTint'] ?? 0,
-          frameStyle: e['frameStyle'] ?? 0,
-          activeBadge: e['activeBadge'] ?? '',
-          isOrigin: e['isOrigin'] == true,
-          isChannel: e['isChannel'] == true,
-        );
-      }
+    return out;
+  }
+
+  static Future<void> _writeWarmChordWav(
+    File file,
+    double f1,
+    double f2,
+    double f3, {
+    int seconds = 24,
+  }) async {
+    const sampleRate = 22050;
+    final numSamples = sampleRate * seconds;
+    final dataSize = numSamples * 2;
+    final bytes = BytesBuilder();
+
+    void writeStr(String s) => bytes.add(ascii.encode(s));
+    void write32(int v) => bytes.add(Uint8List(4)..buffer.asByteData().setUint32(0, v, Endian.little));
+    void write16(int v) => bytes.add(Uint8List(2)..buffer.asByteData().setUint16(0, v, Endian.little));
+
+    writeStr('RIFF');
+    write32(36 + dataSize);
+    writeStr('WAVE');
+    writeStr('fmt ');
+    write32(16);
+    write16(1);
+    write16(1);
+    write32(sampleRate);
+    write32(sampleRate * 2);
+    write16(2);
+    write16(16);
+    writeStr('data');
+    write32(dataSize);
+
+    final pcm = Int16List(numSamples);
+    for (int i = 0; i < numSamples; i++) {
+      final t = i / sampleRate;
+      final lfo = 0.72 + 0.28 * sin(2 * pi * 0.18 * t);
+      final fade = t < 1.2 ? (t / 1.2) : (t > seconds - 1.5 ? ((seconds - t) / 1.5).clamp(0.0, 1.0) : 1.0);
+      final sig = (sin(2 * pi * f1 * t) * 0.42 +
+              sin(2 * pi * f2 * t) * 0.33 +
+              sin(2 * pi * f3 * t) * 0.25) *
+          lfo *
+          fade;
+      pcm[i] = (sig * 12500).round().clamp(-32767, 32767);
     }
-    return null;
+    bytes.add(pcm.buffer.asUint8List());
+    await file.writeAsBytes(bytes.toBytes(), flush: true);
   }
 }
-
