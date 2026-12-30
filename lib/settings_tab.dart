@@ -588,14 +588,7 @@ class _SettingsTabState extends State<SettingsTab> {
           ),
         ),
         const SizedBox(height: 16),
-cent: accent,
-                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-                    onTap: _pickWallpaperFromGallery,
-                    child: Text(ru ? 'Из галереи' : 'Gallery', style: const TextStyle(fontSize: 11)),
-                  ),
-                ],
-              ),
-              if (widget.customWallpaperPath != null && widget.customWallpaperPath!.isNotEmpty) ...[
+
         DaskayGlassBox(
           accent: accent,
           isLight: isLight,
