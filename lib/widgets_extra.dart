@@ -2,694 +2,862 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:url_launcher/url_launcher.dart';
-import 'package:webview_flutter/webview_flutter.dart';
 import 'models.dart';
 import 'services.dart';
 import 'stickers_rewards.dart';
 
-class DaskayColorWheel extends StatelessWidget {
-  final Color current;
-  final ValueChanged<Color> onChanged;
-  final double size;
+class DaskayLivingBackground extends StatelessWidget {
+  final Color bgColor;
+  final Color accent;
+  final int style;
+  final bool isLight;
+  final double phase;
+  final String? customWallpaperPath;
+  final double wallpaperDim;
 
-  const DaskayColorWheel({super.key, required this.current, required this.onChanged, this.size = 156});
+  const DaskayLivingBackground({
+    super.key,
+    required this.bgColor,
+    required this.accent,
+    required this.style,
+    required this.isLight,
+    required this.phase,
+    this.customWallpaperPath,
+    this.wallpaperDim = 0.35,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onPanUpdate: (d) => _pick(d.localPosition),
-      onTapDown: (d) => _pick(d.localPosition),
-      child: SizedBox(
-        width: size,
-        height: size,
-        child: CustomPaint(painter: _ColorWheelPainter(current)),
+    final hasCustom = customWallpaperPath != null && customWallpaperPath!.isNotEmpty && File(customWallpaperPath!).existsSync();
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Container(color: bgColor),
+        if (hasCustom) ...[
+          Image.file(File(customWallpaperPath!), fit: BoxFit.cover),
+          Container(
+            color: (isLight ? Colors.white : Colors.black).withValues(alpha: wallpaperDim.clamp(0.0, 0.85)),
+          ),
+        ] else
+          CustomPaint(
+            painter: DaskayLivingBackgroundPainter(
+              bgColor: bgColor,
+              accent: accent,
+              style: style,
+              isLight: isLight,
+              phase: phase,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class DaskayLivingBackgroundPainter extends CustomPainter {
+  final Color bgColor;
+  final Color accent;
+  final int style;
+  final bool isLight;
+  final double phase;
+
+  DaskayLivingBackgroundPainter({
+    required this.bgColor,
+    required this.accent,
+    required this.style,
+    required this.isLight,
+    required this.phase,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final t = phase * 2 * pi;
+
+    if (style == 9) {
+      final p = Paint()
+        ..shader = RadialGradient(
+          center: Alignment(sin(t) * 0.15, -0.4 + cos(t) * 0.1),
+          radius: 1.25,
+          colors: [
+            accent.withValues(alpha: isLight ? 0.14 : 0.12),
+            bgColor,
+          ],
+        ).createShader(Offset.zero & size);
+      canvas.drawRect(Offset.zero & size, p);
+      return;
+    }
+
+    if (style == 0) {
+      final rnd = Random(11);
+      final blurPaint = Paint()..maskFilter = const MaskFilter.blur(BlurStyle.normal, 42);
+      const obsidianShades = [
+        Color(0xFF1E1136),
+        Color(0xFF100A1F),
+        Color(0xFF2D1952),
+        Color(0xFF171326),
+      ];
+      for (int i = 0; i < 14; i++) {
+        final bx = rnd.nextDouble() * w;
+        final by = rnd.nextDouble() * h;
+        final dx = sin(t + i) * 18;
+        final dy = cos(t * 0.8 + i) * 18;
+        final rad = 55.0 + rnd.nextDouble() * 75.0;
+        blurPaint.color = obsidianShades[i % obsidianShades.length].withValues(alpha: isLight ? 0.22 : 0.72);
+        canvas.drawCircle(Offset(bx + dx, by + dy), rad, blurPaint);
+      }
+      return;
+    }
+
+    if (style == 1) {
+      final rnd = Random(24);
+      for (int i = 0; i < 16; i++) {
+        final progress = (phase + i * 0.19) % 1.0;
+        final startX = rnd.nextDouble() * w * 1.2;
+        final startY = rnd.nextDouble() * h * 0.65 - 60;
+        final x = startX - progress * 240;
+        final y = startY + progress * 340;
+        final alpha = sin(progress * pi).clamp(0.0, 1.0);
+        final p = Paint()
+          ..strokeWidth = 1.6
+          ..strokeCap = StrokeCap.round
+          ..shader = LinearGradient(
+            colors: [
+              Colors.white.withValues(alpha: alpha * 0.85),
+              accent.withValues(alpha: alpha * 0.35),
+              Colors.transparent,
+            ],
+          ).createShader(Rect.fromPoints(Offset(x, y), Offset(x + 65, y - 90)));
+        canvas.drawLine(Offset(x, y), Offset(x + 65, y - 90), p);
+      }
+      return;
+    }
+
+    if (style == 2) {
+      for (int i = 0; i < 7; i++) {
+        final yBase = h * (0.14 + i * 0.12);
+        final path = Path()..moveTo(-20, yBase);
+        for (double x = 0; x <= w + 20; x += 24) {
+          final wave = sin(x * 0.008 + t + i * 0.9) * 28 + cos(x * 0.004 - t * 0.7) * 16;
+          path.lineTo(x, yBase + wave);
+        }
+        final p = Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4 + (i % 3) * 0.7
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4)
+          ..color = (i.isEven ? accent : Colors.white).withValues(alpha: isLight ? 0.22 : 0.16);
+        canvas.drawPath(path, p);
+      }
+      return;
+    }
+
+    if (style == 3) {
+      final auroraColors = [
+        const Color(0xFF10B981),
+        const Color(0xFF06B6D4),
+        const Color(0xFF3B82F6),
+        const Color(0xFF8B5CF6),
+      ];
+      for (int i = 0; i < 4; i++) {
+        final wavePath = Path();
+        final topY = h * (0.12 + i * 0.14);
+        wavePath.moveTo(0, h);
+        for (double x = 0; x <= w; x += 20) {
+          final y = topY + sin(x * 0.009 + t + i * 1.4) * 46 + cos(x * 0.005 - t) * 24;
+          wavePath.lineTo(x, y);
+        }
+        wavePath.lineTo(w, h);
+        wavePath.close();
+        final paint = Paint()
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 36)
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              auroraColors[i].withValues(alpha: isLight ? 0.26 : 0.34),
+              auroraColors[(i + 1) % 4].withValues(alpha: 0.12),
+              Colors.transparent,
+            ],
+          ).createShader(Rect.fromLTWH(0, topY - 40, w, h * 0.55));
+        canvas.drawPath(wavePath, paint);
+      }
+      return;
+    }
+
+    if (style == 4) {
+      final rnd = Random(42);
+      for (int i = 0; i < 26; i++) {
+        final x = rnd.nextDouble() * w;
+        final speed = 0.6 + rnd.nextDouble() * 0.8;
+        final y = ((phase * speed + rnd.nextDouble()) % 1.0) * (h + 120) - 60;
+        final isCyan = i.isEven;
+        final c = isCyan ? const Color(0xFF00F5D4) : const Color(0xFFFF2A85);
+        final p = Paint()
+          ..strokeWidth = 2.0
+          ..strokeCap = StrokeCap.round
+          ..shader = LinearGradient(
+            begin: Alignment.bottomCenter,
+            end: Alignment.topCenter,
+            colors: [c.withValues(alpha: 0.78), c.withValues(alpha: 0.0)],
+          ).createShader(Rect.fromLTWH(x - 2, y - 48, 4, 48));
+        canvas.drawLine(Offset(x, y), Offset(x, y - 48), p);
+      }
+      return;
+    }
+
+    if (style == 5) {
+      final rnd = Random(55);
+      for (int i = 0; i < 9; i++) {
+        final cx = rnd.nextDouble() * w;
+        final cy = rnd.nextDouble() * h;
+        final r = 55.0 + rnd.nextDouble() * 65.0;
+        final angle = t * 0.25 + i;
+        final poly = Path();
+        for (int k = 0; k < 5; k++) {
+          final a = angle + k * (2 * pi / 5);
+          final pt = Offset(cx + cos(a) * r, cy + sin(a) * r);
+          if (k == 0) {
+            poly.moveTo(pt.dx, pt.dy);
+          } else {
+            poly.lineTo(pt.dx, pt.dy);
+          }
+        }
+        poly.close();
+        canvas.drawPath(
+          poly,
+          Paint()
+            ..color = accent.withValues(alpha: isLight ? 0.14 : 0.11)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12),
+        );
+        canvas.drawPath(
+          poly,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.0
+            ..color = Colors.white.withValues(alpha: isLight ? 0.35 : 0.14),
+        );
+      }
+      return;
+    }
+
+    if (style == 6) {
+      final blurPaint = Paint()..maskFilter = const MaskFilter.blur(BlurStyle.normal, 54);
+      final centers = [
+        Offset(w * 0.25 + sin(t) * 35, h * 0.25 + cos(t) * 30),
+        Offset(w * 0.78 + cos(t * 0.8) * 35, h * 0.45 + sin(t) * 35),
+        Offset(w * 0.35 + sin(t * 0.7) * 30, h * 0.78 + cos(t * 0.9) * 25),
+      ];
+      for (int i = 0; i < centers.length; i++) {
+        blurPaint.color = (i == 1 ? Colors.white : accent).withValues(alpha: isLight ? 0.28 : 0.22);
+        canvas.drawCircle(centers[i], 125, blurPaint);
+      }
+      return;
+    }
+
+    if (style == 7) {
+      final rnd = Random(71);
+      for (int i = 0; i < 22; i++) {
+        final bx = rnd.nextDouble() * w + sin(t + i * 1.3) * 26;
+        final by = rnd.nextDouble() * h + cos(t * 0.9 + i) * 26;
+        final glow = 0.3 + 0.7 * (0.5 + 0.5 * sin(t * 2 + i));
+        canvas.drawCircle(
+          Offset(bx, by),
+          6.0,
+          Paint()
+            ..color = accent.withValues(alpha: glow * 0.35)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
+        );
+        canvas.drawCircle(
+          Offset(bx, by),
+          2.1,
+          Paint()..color = Colors.white.withValues(alpha: glow * 0.85),
+        );
+      }
+      return;
+    }
+
+    final horizonPaint = Paint()
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 46)
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          const Color(0xFF38BDF8).withValues(alpha: 0.24),
+          accent.withValues(alpha: 0.32 + sin(t) * 0.06),
+          bgColor,
+        ],
+        stops: const [0.15, 0.58, 0.95],
+      ).createShader(Offset.zero & size);
+    canvas.drawRect(Offset.zero & size, horizonPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant DaskayLivingBackgroundPainter old) =>
+      old.phase != phase || old.style != style || old.bgColor != bgColor || old.accent != accent;
+}
+class DaskayMascotAvatar extends StatelessWidget {
+  final int presetIndex;
+  final int tintIndex;
+  final int frameStyle;
+  final double radius;
+  final Color accent;
+  final String? imagePath;
+
+  const DaskayMascotAvatar({
+    super.key,
+    this.presetIndex = 0,
+    this.tintIndex = 0,
+    this.frameStyle = 0,
+    this.radius = 22,
+    required this.accent,
+    this.imagePath,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final tints = [
+      accent,
+      const Color(0xFF38BDF8),
+      const Color(0xFF34D399),
+      const Color(0xFFF4A6C1),
+      const Color(0xFFFDBA74),
+    ];
+    final c = tints[tintIndex % tints.length];
+    final icons = [
+      Icons.auto_awesome_rounded,
+      Icons.bolt_rounded,
+      Icons.shield_moon_rounded,
+      Icons.explore_rounded,
+      Icons.waves_rounded,
+    ];
+
+    return Container(
+      width: radius * 2,
+      height: radius * 2,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [c.withValues(alpha: 0.45), c.withValues(alpha: 0.14)],
+        ),
+        border: Border.all(
+          color: frameStyle == 2 ? Colors.white : c.withValues(alpha: 0.75),
+          width: frameStyle == 0 ? 1.3 : 2.1,
+        ),
+        boxShadow: [
+          if (frameStyle > 0) BoxShadow(color: c.withValues(alpha: 0.35), blurRadius: 12),
+        ],
+      ),
+      child: ClipOval(
+        child: imagePath != null && imagePath!.isNotEmpty && File(imagePath!).existsSync()
+            ? Image.file(File(imagePath!), fit: BoxFit.cover)
+            : Icon(icons[presetIndex % icons.length], color: Colors.white, size: radius * 0.95),
       ),
     );
   }
-
-  void _pick(Offset pos) {
-    final c = Offset(size / 2, size / 2);
-    final dx = pos.dx - c.dx;
-    final dy = pos.dy - c.dy;
-    final dist = sqrt(dx * dx + dy * dy).clamp(0.0, size / 2);
-    final angle = (atan2(dy, dx) * 180 / pi + 360) % 360;
-    final sat = (dist / (size / 2)).clamp(0.15, 1.0);
-    onChanged(HSVColor.fromAHSV(1.0, angle, sat, 1.0).toColor());
-  }
 }
 
-class _ColorWheelPainter extends CustomPainter {
-  final Color current;
-  _ColorWheelPainter(this.current);
-  @override
-  void paint(Canvas canvas, Size size) {
-    final c = Offset(size.width / 2, size.height / 2);
-    final r = size.width / 2;
-    const sweep = SweepGradient(colors: [
-      Color(0xFFFF0000), Color(0xFFFFFF00), Color(0xFF00FF00),
-      Color(0xFF00FFFF), Color(0xFF0000FF), Color(0xFFFF00FF), Color(0xFFFF0000),
-    ]);
-    canvas.drawCircle(c, r, Paint()..shader = sweep.createShader(Rect.fromCircle(center: c, radius: r)));
-    canvas.drawCircle(c, r, Paint()..shader = RadialGradient(colors: [Colors.white, Colors.white.withValues(alpha: 0)]).createShader(Rect.fromCircle(center: c, radius: r)));
-    canvas.drawCircle(c, r * 0.24, Paint()..color = current);
-    canvas.drawCircle(c, r * 0.24, Paint()..color = Colors.white..style = PaintingStyle.stroke..strokeWidth = 2);
-  }
-  @override
-  bool shouldRepaint(covariant _ColorWheelPainter old) => old.current != current;
-}
-
-void showStrictPrivacyPolicyDialog(BuildContext context, {required bool isRu, required Color accent}) {
-  int tab = 0;
-  showDialog(
-    context: context,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setLocal) => AlertDialog(
-        backgroundColor: const Color(0xFF141322),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24), side: BorderSide(color: accent.withValues(alpha: 0.45))),
-        title: Text(isRu ? 'Правила и Конфиденциальность 16+' : 'Rules & Privacy Policy 16+', style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
-        content: SizedBox(
-          width: double.maxFinite,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  Expanded(child: DaskayButton(accent: accent, primary: tab == 0, padding: const EdgeInsets.symmetric(vertical: 6), onTap: () => setLocal(() => tab = 0), child: Center(child: Text(isRu ? 'Свод' : 'Summary', style: const TextStyle(fontSize: 11))))),
-                  const SizedBox(width: 4),
-                  Expanded(child: DaskayButton(accent: accent, primary: tab == 1, padding: const EdgeInsets.symmetric(vertical: 6), onTap: () => setLocal(() => tab = 1), child: Center(child: Text(isRu ? 'Сообщество' : 'Community', style: const TextStyle(fontSize: 11))))),
-                  const SizedBox(width: 4),
-                  Expanded(child: DaskayButton(accent: accent, primary: tab == 2, padding: const EdgeInsets.symmetric(vertical: 6), onTap: () => setLocal(() => tab = 2), child: Center(child: Text(isRu ? 'Данные' : 'Privacy', style: const TextStyle(fontSize: 11))))),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Flexible(
-                child: SingleChildScrollView(
-                  child: Text(
-                    tab == 0
-                        ? (isRu
-                            ? 'МИНИ-СВОД ПРАВИЛ DASKAY:\n'
-                              '1. Вход строго с 16 лет.\n'
-                              '2. Уважайте собеседников в чатах, группах и Мировом эфире.\n'
-                              '3. Запрещены любые угрозы, шантаж, травля и манипуляции.\n'
-                              '4. Запрещён контент 18+, насилие и запрещённые вещества.\n'
-                              '5. Вы несёте личную ответственность за публикации в своих каналах.'
-                            : 'DASKAY MINI RULEBOOK:\n1. Age 16+ only.\n2. Respect others in chats and live stages.\n3. Zero tolerance for threats, blackmail or harassment.\n4. No 18+, violence or illegal content.\n5. Channel owners are responsible for their posts.')
-                        : (tab == 1
-                            ? (isRu
-                                ? 'ПРАВИЛА СООБЩЕСТВА (16+):\n'
-                                  'Категорически запрещены психологическое давление, эмоциональный шантаж, угрозы суицидом или самоповреждением, кибербуллинг, публикация личных данных без согласия, спам и мошенничество. При нарушении аккаунт блокируется навсегда. Экстренная помощь в РФ: 8-800-2000-122 / 112.'
-                                : 'COMMUNITY GUIDELINES (16+):\nEmotional blackmail, suicide/self-harm threats, doxxing, spam and illegal content result in permanent ban.')
-                            : (isRu
-                                ? 'ПОЛИТИКА КОНФИДЕНЦИАЛЬНОСТИ (152-ФЗ РФ):\n'
-                                  'Ваши переписки, заметки, стикеры и PIN-код хранятся локально на устройстве. Отпечаток пальца и Face ID обрабатываются исключительно защищённым модулем телефона и никуда не передаются. Почта поддержки: daskay.global@mail.ru • Канал: @DaskayGlobal.'
-                                : 'PRIVACY POLICY:\nChats, notes and PIN are stored locally on your device. Biometrics never leave your hardware. Support: daskay.global@mail.ru • @DaskayGlobal.')),
-                    style: const TextStyle(color: Colors.white70, fontSize: 12, height: 1.45),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          DaskayButton(accent: accent, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8), onTap: () => Navigator.pop(ctx), child: Text(isRu ? 'Понятно' : 'Got it', style: const TextStyle(fontSize: 12))),
-        ],
-      ),
-    ),
-  );
-}
-
-void openDaskBrowser(BuildContext context, {String initialUrl = 'ya.ru', required Color accent, required bool isRu}) {
-  final urlCtrl = TextEditingController(text: initialUrl);
-  bool shieldMode = false;
-  double progress = 0.0;
-  late WebViewController webCtrl;
-
-  String formatUrl(String raw) {
-    var u = raw.trim();
-    if (!u.startsWith('http')) {
-      u = u.contains('.') ? 'https://$u' : Uri.https('ya.ru', '/search/', {'text': u}).toString();
-    }
-    if (shieldMode && !u.contains('translate.goog')) {
-      final host = Uri.tryParse(u)?.host.replaceAll('.', '-') ?? '';
-      if (host.isNotEmpty) {
-        return Uri.https('$host.translate.goog', '/', {'_x_tr_sl': 'auto', '_x_tr_tl': isRu ? 'ru' : 'en'}).toString();
-      }
-    }
-    return u;
-  }
-
-  showModalBottomSheet(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: const Color(0xFF0C0B16),
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setLocal) {
-        webCtrl = WebViewController()
-          ..setJavaScriptMode(JavaScriptMode.unrestricted)
-          ..setUserAgent('Mozilla/5.0 (Linux; Android 14; Pixel 8 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36')
-          ..setNavigationDelegate(NavigationDelegate(
-            onProgress: (p) {
-              if (ctx.mounted) setLocal(() => progress = p / 100.0);
-            },
-          ))
-          ..loadRequest(Uri.parse(formatUrl(urlCtrl.text)));
-
-        return SizedBox(
-          height: MediaQuery.of(ctx).size.height * 0.9,
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
-                child: Row(
-                  children: [
-                    IconButton(icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white70, size: 17), onPressed: () => webCtrl.goBack()),
-                    IconButton(icon: const Icon(Icons.refresh_rounded, color: Colors.white70, size: 19), onPressed: () => webCtrl.reload()),
-                    Expanded(
-                      child: TextField(
-                        controller: urlCtrl,
-                        style: const TextStyle(color: Colors.white, fontSize: 12),
-                        decoration: InputDecoration(
-                          isDense: true,
-                          filled: true,
-                          fillColor: Colors.white.withValues(alpha: 0.08),
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
-                        ),
-                        onSubmitted: (v) => webCtrl.loadRequest(Uri.parse(formatUrl(v))),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    DaskayButton(
-                      accent: accent,
-                      primary: shieldMode,
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                      onTap: () {
-                        setLocal(() => shieldMode = !shieldMode);
-                        webCtrl.loadRequest(Uri.parse(formatUrl(urlCtrl.text)));
-                      },
-                      child: Text(shieldMode ? 'Shield ON' : 'Shield', style: const TextStyle(fontSize: 10)),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.open_in_new_rounded, color: Colors.white70, size: 18),
-                      onPressed: () => launchUrl(Uri.parse(formatUrl(urlCtrl.text)), mode: LaunchMode.externalApplication),
-                    ),
-                    IconButton(icon: const Icon(Icons.close_rounded, color: Colors.white70, size: 20), onPressed: () => Navigator.pop(ctx)),
-                  ],
-                ),
-              ),
-              if (progress > 0 && progress < 1.0)
-                LinearProgressIndicator(value: progress, color: accent, backgroundColor: Colors.transparent, minHeight: 2),
-              Expanded(child: WebViewWidget(controller: webCtrl)),
-            ],
-          ),
-        );
-      },
-    ),
-  );
-}
-
-class _DrawStroke {
-  final List<Offset> points;
-  final Color color;
-  final double width;
-  _DrawStroke(this.points, this.color, this.width);
-}
-
-class _AirWritePainter extends CustomPainter {
-  final List<_DrawStroke> strokes;
-  _AirWritePainter(this.strokes);
-  @override
-  void paint(Canvas canvas, Size size) {
-    for (final s in strokes) {
-      if (s.points.length < 2) continue;
-      final path = Path()..moveTo(s.points.first.dx, s.points.first.dy);
-      for (int i = 1; i < s.points.length; i++) {
-        path.lineTo(s.points[i].dx, s.points[i].dy);
-      }
-      canvas.drawPath(path, Paint()..color = s.color.withValues(alpha: 0.4)..style = PaintingStyle.stroke..strokeWidth = s.width + 6..strokeCap = StrokeCap.round..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
-      canvas.drawPath(path, Paint()..color = s.color..style = PaintingStyle.stroke..strokeWidth = s.width..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round);
-    }
-  }
-  @override
-  bool shouldRepaint(covariant _AirWritePainter old) => true;
-}
-
-void openHandwriteCanvasSheet({
-  required BuildContext context,
-  required Color accent,
-  required bool isRu,
-  required Function(String recognizedText, String? imagePath) onSendResult,
-}) {
-  final strokes = <_DrawStroke>[];
-  double brushWidth = 4.5;
-  bool rainbowPerLetter = true;
-  Color activeColor = accent;
-  int colorStep = 0;
-  final canvasKey = GlobalKey();
-  const palette = [Color(0xFF9B6BFF), Color(0xFF34D399), Color(0xFF38BDF8), Color(0xFFF472B6), Color(0xFFFBBF24), Colors.white];
-
-  showModalBottomSheet(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: const Color(0xFF0E0D1A),
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setLocal) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(isRu ? 'Нарисуй свой текст' : 'Draw Your Text', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
-                Row(
-                  children: [
-                    IconButton(icon: const Icon(Icons.undo_rounded, color: Colors.white70), onPressed: () => setLocal(() { if (strokes.isNotEmpty) strokes.removeLast(); })),
-                    IconButton(icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent), onPressed: () => setLocal(() => strokes.clear())),
-                  ],
-                ),
-              ],
-            ),
-            Row(
-              children: [
-                ...palette.map((c) => GestureDetector(
-                  onTap: () => setLocal(() { rainbowPerLetter = false; activeColor = c; }),
-                  child: Container(
-                    margin: const EdgeInsets.only(right: 8),
-                    width: 24,
-                    height: 24,
-                    decoration: BoxDecoration(shape: BoxShape.circle, color: c, border: Border.all(color: !rainbowPerLetter && activeColor == c ? Colors.white : Colors.transparent, width: 2)),
-                  ),
-                )),
-                DaskayButton(
-                  accent: accent,
-                  primary: rainbowPerLetter,
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  onTap: () => setLocal(() => rainbowPerLetter = !rainbowPerLetter),
-                  child: Text(isRu ? 'Разноцветные' : 'Multi-color', style: const TextStyle(fontSize: 10)),
-                ),
-              ],
-            ),
-            Slider(value: brushWidth, min: 2.0, max: 12.0, activeColor: accent, onChanged: (v) => setLocal(() => brushWidth = v)),
-            RepaintBoundary(
-              key: canvasKey,
-              child: GestureDetector(
-                onPanStart: (d) => setLocal(() {
-                  final col = rainbowPerLetter ? palette[(colorStep++) % palette.length] : activeColor;
-                  strokes.add(_DrawStroke([d.localPosition], col, brushWidth));
-                }),
-                onPanUpdate: (d) => setLocal(() => strokes.last.points.add(d.localPosition)),
-                child: Container(
-                  height: 200,
-                  width: double.infinity,
-                  decoration: BoxDecoration(color: const Color(0xFF141324), borderRadius: BorderRadius.circular(20), border: Border.all(color: accent.withValues(alpha: 0.4))),
-                  child: CustomPaint(painter: _AirWritePainter(strokes)),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: DaskayButton(
-                accent: accent,
-                onTap: () async {
-                  if (strokes.isEmpty) return;
-                  final boundary = canvasKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
-                  String? savedPath;
-                  String recognized = '';
-                  if (boundary != null) {
-                    final img = await boundary.toImage(pixelRatio: 2.0);
-                    final byteData = await img.toByteData(format: ui.ImageByteFormat.png);
-                    if (byteData != null) {
-                      final dir = await getTemporaryDirectory();
-                      final f = File('${dir.path}/airwrite_${DateTime.now().millisecondsSinceEpoch}.png');
-                      await f.writeAsBytes(byteData.buffer.asUint8List());
-                      savedPath = f.path;
-                      final rec = TextRecognizer();
-                      final res = await rec.processImage(InputImage.fromFilePath(f.path));
-                      await rec.close();
-                      recognized = res.text.trim();
-                    }
-                  }
-                  if (ctx.mounted) Navigator.pop(ctx);
-                  onSendResult(recognized, savedPath);
-                },
-                child: Center(child: Text(isRu ? 'Распознать и отправить' : 'Recognize & Send')),
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-void openStickerStudioSheet({
-  required BuildContext context,
-  required Color accent,
-  required bool isRu,
-  required List<String> customStickerPaths,
-  required ValueChanged<String> onAddCustomSticker,
-  required Function(String payload, bool isLiveEmoji) onSelectItem,
-}) {
-  int packTab = 0;
-  final packs = ['Daskay Crew', 'Кай и Луна', 'Ночной Токио', isRu ? 'Мои стикеры' : 'My Stickers', isRu ? 'Живые эмодзи' : 'Live Symbols'];
-
-  showModalBottomSheet(
-    context: context,
-    backgroundColor: const Color(0xFF0E0D1B),
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setLocal) => Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: List.generate(packs.length, (i) => Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: DaskayButton(
-                    accent: accent,
-                    primary: packTab == i,
-                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-                    onTap: () => setLocal(() => packTab = i),
-                    child: Text(packs[i], style: const TextStyle(fontSize: 11)),
-                  ),
-                )),
-              ),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 210,
-              child: packTab < 3
-                  ? GridView.count(
-                      crossAxisCount: 4,
-                      mainAxisSpacing: 8,
-                      crossAxisSpacing: 8,
-                      children: daskayBuiltInStickers
-                          .where((s) => s.pack == packs[packTab])
-                          .map((s) => GestureDetector(
-                                onTap: () {
-                                  Navigator.pop(ctx);
-                                  onSelectItem(s.id, false);
-                                },
-                                child: Column(
-                                  children: [
-                                    Expanded(child: DaskayStickerArt(stickerId: s.id, size: 64)),
-                                    Text(s.title, style: const TextStyle(color: Colors.white60, fontSize: 10)),
-                                  ],
-                                ),
-                              ))
-                          .toList(),
-                    )
-                  : (packTab == 3
-                      ? GridView.count(
-                          crossAxisCount: 4,
-                          mainAxisSpacing: 8,
-                          crossAxisSpacing: 8,
-                          children: [
-                            GestureDetector(
-                              onTap: () async {
-                                final picked = await ImagePicker().pickImage(source: ImageSource.gallery);
-                                if (picked != null) {
-                                  onAddCustomSticker(picked.path);
-                                  setLocal(() {});
-                                }
-                              },
-                              child: Container(
-                                decoration: BoxDecoration(color: accent.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(18), border: Border.all(color: accent)),
-                                child: const Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(Icons.add_photo_alternate_rounded, color: Colors.white, size: 26),
-                                    SizedBox(height: 4),
-                                    Text('Создать', style: TextStyle(color: Colors.white, fontSize: 10)),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            ...customStickerPaths.map((p) => GestureDetector(
-                                  onTap: () {
-                                    Navigator.pop(ctx);
-                                    onSelectItem('file:$p', false);
-                                  },
-                                  child: DaskayStickerArt(stickerId: 'file:$p', size: 68),
-                                )),
-                          ],
-                        )
-                      : GridView.count(
-                          crossAxisCount: 4,
-                          children: ['flame', 'heart', 'star', 'crystal'].map((sym) => GestureDetector(
-                                onTap: () {
-                                  Navigator.pop(ctx);
-                                  onSelectItem(sym, true);
-                                },
-                                child: Center(child: DaskayLiveSymbol(symbolType: sym, color: sym == 'flame' ? Colors.white : accent, size: 42)),
-                              )).toList(),
-                        )),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
 class DaskayAuthScreen extends StatefulWidget {
   final Color accent;
   final bool isRu;
-  final Function({
+  final void Function({
     required String name,
     required String tag,
     required String bio,
-    required String pin,
-    required int avatarPreset,
-    required int avatarTint,
-    required bool isRuLang,
-    String? loadedBadge,
-    String? loadedTrack,
-    bool loadedOrigin,
-  }) onAuthenticated;
+    required String secretKey,
+    required bool isRu,
+    required bool visibleInSearch,
+  }) onComplete;
 
-  const DaskayAuthScreen({super.key, required this.accent, required this.isRu, required this.onAuthenticated});
+  const DaskayAuthScreen({
+    super.key,
+    required this.accent,
+    required this.isRu,
+    required this.onComplete,
+  });
 
   @override
   State<DaskayAuthScreen> createState() => _DaskayAuthScreenState();
 }
 
 class _DaskayAuthScreenState extends State<DaskayAuthScreen> {
-  bool _loginMode = false;
-  bool _isRu = true;
-  bool _accepted16Plus = false;
-  bool _busy = false;
-  String _error = '';
-  int _preset = 0;
-
   final _nameCtrl = TextEditingController();
   final _tagCtrl = TextEditingController();
-  final _bioCtrl = TextEditingController();
-  final _pinCtrl = TextEditingController();
+  final _passCtrl = TextEditingController();
+  bool _ru = true;
+  bool _isLoginMode = false;
+  bool _loading = false;
+  String? _errorText;
+  String? _googleEmail;
 
   @override
   void initState() {
     super.initState();
-    _isRu = widget.isRu;
+    _ru = widget.isRu;
+  }
+
+  Future<void> _signInWithGoogle() async {
+    setState(() {
+      _loading = true;
+      _errorText = null;
+    });
+    try {
+      await GoogleSignIn.instance.initialize();
+      final account = await GoogleSignIn.instance.authenticate();
+      if (!mounted) return;
+      setState(() {
+        _googleEmail = account.email;
+        if (_nameCtrl.text.trim().isEmpty && (account.displayName ?? '').isNotEmpty) {
+          _nameCtrl.text = account.displayName!;
+        }
+        if (_tagCtrl.text.trim().isEmpty) {
+          final base = account.email.split('@').first.replaceAll(RegExp(r'[^a-zA-Z0-9_]'), '');
+          _tagCtrl.text = '@${base.isEmpty ? 'user' : base}';
+        }
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _errorText = _ru
+            ? 'Google Sign-In требует google-services.json. Введите @username и пароль ниже!'
+            : 'Google Sign-In requires google-services.json. Enter @username & password below!';
+      });
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _submitDaskayAuth() async {
+    final cleanTag = DaskayServices.cleanTag(_tagCtrl.text);
+    final pass = _passCtrl.text.trim();
+    if (cleanTag.length < 3) {
+      setState(() => _errorText = _ru ? 'Введите @username (минимум 3 символа)' : 'Enter @username (min 3 chars)');
+      return;
+    }
+    if (pass.length < 4 && _googleEmail == null) {
+      setState(() => _errorText = _ru ? 'Придумайте пароль от 4 символов' : 'Enter password (min 4 chars)');
+      return;
+    }
+
+    setState(() {
+      _loading = true;
+      _errorText = null;
+    });
+
+    final name = _nameCtrl.text.trim().isEmpty ? cleanTag.replaceFirst('@', '') : _nameCtrl.text.trim();
+    final res = await DaskayServices.registerOrLoginUser(
+      card: DaskayUserCard(tag: cleanTag, name: name, bio: _googleEmail ?? 'Daskay Global'),
+      secretKey: pass.isEmpty ? (_googleEmail ?? 'google_auth') : pass,
+      visibleInSearch: true,
+    );
+
+    if (!mounted) return;
+    setState(() => _loading = false);
+
+    if (!res.ok) {
+      setState(() => _errorText = _ru ? 'Этот @username уже занят другим пользователем' : 'This @username is already taken');
+      return;
+    }
+
+    widget.onComplete(
+      name: res.card?.name ?? name,
+      tag: cleanTag,
+      bio: res.card?.bio ?? (_googleEmail ?? ''),
+      secretKey: pass,
+      isRu: _ru,
+      visibleInSearch: true,
+    );
   }
 
   @override
-  void dispose() {
-    _nameCtrl.dispose();
-    _tagCtrl.dispose();
-    _bioCtrl.dispose();
-    _pinCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _signInWithGoogleNative() async {
-    if (!_accepted16Plus) {
-      setState(() => _error = _isRu ? 'Подтвердите возраст 16+ и Правила' : 'Confirm 16+ & Rules');
-      return;
-    }
-    setState(() => _busy = true);
-    try {
-      await GoogleSignIn.instance.initialize();
-      final acc = await GoogleSignIn.instance.authenticate();
-      final emailPrefix = acc.email.split('@').first;
-      final tag = DaskayServices.cleanTag(emailPrefix);
-      final name = (acc.displayName ?? '').trim().isNotEmpty ? acc.displayName! : emailPrefix;
-      widget.onAuthenticated(name: name, tag: tag, bio: 'Google Account', pin: '', avatarPreset: 0, avatarTint: 1, isRuLang: _isRu);
-      return;
-    } catch (_) {}
-    if (!mounted) return;
-    setState(() {
-      _busy = false;
-      _error = _isRu ? 'Выберите профиль через @username или VK ID ниже' : 'Use @username or VK ID below';
-    });
-  }
-
-  void _openVkIdSheet() {
-    if (!_accepted16Plus) {
-      setState(() => _error = _isRu ? 'Подтвердите возраст 16+ и Правила' : 'Confirm 16+ & Rules');
-      return;
-    }
-    final vkCtrl = TextEditingController();
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF141322),
-        title: const Text('VK ID Connect', style: TextStyle(color: Colors.white, fontSize: 16)),
-        content: TextField(
-          controller: vkCtrl,
-          style: const TextStyle(color: Colors.white),
-          decoration: InputDecoration(hintText: _isRu ? 'Ваш короткий адрес VK (например durov)' : 'Your VK shortname', hintStyle: const TextStyle(color: Colors.white38)),
-        ),
-        actions: [
-          DaskayButton(
-            accent: const Color(0xFF0077FF),
-            onTap: () {
-              final raw = vkCtrl.text.trim().isEmpty ? 'vk_user' : vkCtrl.text.trim();
-              final tag = DaskayServices.cleanTag(raw);
-              Navigator.pop(ctx);
-              widget.onAuthenticated(name: raw, tag: tag, bio: 'VK ID', pin: '', avatarPreset: 2, avatarTint: 1, isRuLang: _isRu);
-            },
-            child: Text(_isRu ? 'Войти через VK ID' : 'Continue with VK ID'),
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF07060D),
+      body: Stack(
+        children: [
+          DaskayLivingBackground(
+            bgColor: const Color(0xFF07060D),
+            accent: widget.accent,
+            style: 0,
+            isLight: false,
+            phase: 0.35,
+          ),
+          SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(22),
+                child: DaskayGlassBox(
+                  accent: widget.accent,
+                  radius: 28,
+                  blurSigma: 24,
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          DaskayLiveSymbol(symbolType: 'crystal', size: 26),
+                          DaskayButton(
+                            accent: widget.accent,
+                            primary: false,
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                            onTap: () => setState(() => _ru = !_ru),
+                            child: Text(_ru ? 'RU' : 'EN', style: const TextStyle(fontSize: 12)),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Daskay Global',
+                        style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.bold, letterSpacing: 0.5),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        _ru ? 'Общение без языковых границ' : 'Communication without borders',
+                        style: TextStyle(color: Colors.white.withValues(alpha: 0.65), fontSize: 13),
+                      ),
+                      const SizedBox(height: 22),
+                      SizedBox(
+                        width: double.infinity,
+                        child: DaskayButton(
+                          accent: widget.accent,
+                          primary: false,
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                          onTap: _loading ? () {} : _signInWithGoogle,
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Icon(Icons.account_circle_outlined, size: 20),
+                              const SizedBox(width: 8),
+                              Text(_googleEmail != null
+                                  ? _googleEmail!
+                                  : (_ru ? 'Продолжить с Google' : 'Continue with Google')),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: DaskayButton(
+                              accent: widget.accent,
+                              primary: !_isLoginMode,
+                              onTap: () => setState(() => _isLoginMode = false),
+                              child: Center(child: Text(_ru ? 'Создать аккаунт' : 'Sign Up', style: const TextStyle(fontSize: 12))),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: DaskayButton(
+                              accent: widget.accent,
+                              primary: _isLoginMode,
+                              onTap: () => setState(() => _isLoginMode = true),
+                              child: Center(child: Text(_ru ? 'Войти' : 'Sign In', style: const TextStyle(fontSize: 12))),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      if (!_isLoginMode) ...[
+                        _glassField(_nameCtrl, _ru ? 'Ваше имя' : 'Display name', Icons.person_outline_rounded),
+                        const SizedBox(height: 10),
+                      ],
+                      _glassField(_tagCtrl, '@username', Icons.alternate_email_rounded),
+                      const SizedBox(height: 10),
+                      _glassField(_passCtrl, _ru ? 'Пароль / секретный ключ' : 'Password / secret key', Icons.lock_outline_rounded, obscure: true),
+                      if (_errorText != null) ...[
+                        const SizedBox(height: 10),
+                        Text(_errorText!, style: const TextStyle(color: Color(0xFFFDA4AF), fontSize: 12), textAlign: TextAlign.center),
+                      ],
+                      const SizedBox(height: 18),
+                      SizedBox(
+                        width: double.infinity,
+                        child: DaskayButton(
+                          accent: widget.accent,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          onTap: _loading ? () {} : _submitDaskayAuth,
+                          child: Center(
+                            child: Text(
+                              _loading
+                                  ? '...'
+                                  : (_isLoginMode
+                                      ? (_ru ? 'Войти в Daskay' : 'Enter Daskay')
+                                      : (_ru ? 'Начать общение' : 'Start Messaging')),
+                              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ),
         ],
       ),
     );
   }
 
-  Future<void> _submitLocal() async {
-    if (!_accepted16Plus) {
-      setState(() => _error = _isRu ? 'Подтвердите возраст 16+ и Правила' : 'Confirm 16+ & Rules');
-      return;
-    }
-    final rawTag = _tagCtrl.text.trim();
-    if (rawTag.isEmpty) {
-      setState(() => _error = _isRu ? 'Введите уникальный @username' : 'Enter @username');
-      return;
-    }
-    final tag = DaskayServices.cleanTag(rawTag);
-    final pin = _pinCtrl.text.trim();
-    setState(() => _busy = true);
-
-    if (_loginMode) {
-      final found = await DaskayServices.findUserByTag(tag);
-      if (found != null) {
-        widget.onAuthenticated(name: found.name, tag: found.tag, bio: found.bio, pin: pin, avatarPreset: found.avatarPreset, avatarTint: found.avatarTint, isRuLang: _isRu, loadedBadge: found.activeBadge, loadedOrigin: found.isOrigin);
-        return;
-      }
-    }
-
-    final name = _nameCtrl.text.trim().isEmpty ? tag.substring(1) : _nameCtrl.text.trim();
-    final card = DaskayUserCard(tag: tag, name: name, bio: _bioCtrl.text.trim(), avatarPreset: _preset, avatarTint: 0);
-    await DaskayServices.registerOrLoginUser(card: card, secretKey: pin, visibleInSearch: true);
-    widget.onAuthenticated(name: name, tag: tag, bio: _bioCtrl.text.trim(), pin: pin, avatarPreset: _preset, avatarTint: 0, isRuLang: _isRu);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF0A0912),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('Daskay Global', style: TextStyle(color: widget.accent, fontWeight: FontWeight.bold, fontSize: 16)),
-                DaskayButton(
-                  accent: widget.accent,
-                  primary: false,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  onTap: () => setState(() => _isRu = !_isRu),
-                  child: Text(_isRu ? 'Язык: RU' : 'Lang: EN', style: const TextStyle(fontSize: 11)),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Text(_loginMode ? (_isRu ? 'С возвращением' : 'Welcome Back') : (_isRu ? 'Создать профиль' : 'Create Profile'), style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 12),
-            if (!_loginMode) ...[
-              Center(child: DaskayMascotAvatar(presetIndex: _preset, tintIndex: 0, frameStyle: 2, radius: 40, accent: widget.accent)),
-              const SizedBox(height: 10),
-              SizedBox(
-                height: 34,
-                child: ListView.builder(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: 8,
-                  itemBuilder: (ctx, i) => Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: DaskayButton(
-                      accent: widget.accent,
-                      primary: _preset == i,
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      onTap: () => setState(() => _preset = i),
-                      child: Text(daskayAvatarPatternNames[i], style: const TextStyle(fontSize: 10)),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(controller: _nameCtrl, style: const TextStyle(color: Colors.white), decoration: InputDecoration(labelText: _isRu ? 'Ваше имя' : 'Your Name', labelStyle: const TextStyle(color: Colors.white60))),
-              const SizedBox(height: 6),
-            ],
-            TextField(controller: _tagCtrl, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: '@username', labelStyle: TextStyle(color: Colors.white60))),
-            if (!_loginMode) ...[
-              const SizedBox(height: 6),
-              TextField(controller: _bioCtrl, maxLength: 120, style: const TextStyle(color: Colors.white), decoration: InputDecoration(labelText: _isRu ? 'Описание профиля (до 120 символов)' : 'Bio (max 120 chars)', labelStyle: const TextStyle(color: Colors.white60))),
-            ],
-            const SizedBox(height: 6),
-            TextField(controller: _pinCtrl, obscureText: true, keyboardType: TextInputType.number, maxLength: 4, style: const TextStyle(color: Colors.white), decoration: InputDecoration(labelText: _isRu ? 'PIN-код (4 цифры, по желанию)' : 'PIN (4 digits, optional)', labelStyle: const TextStyle(color: Colors.white60))),
-            Row(
-              children: [
-                Switch(value: _accepted16Plus, activeThumbColor: widget.accent, onChanged: (v) => setState(() => _accepted16Plus = v)),
-                Expanded(
-                  child: GestureDetector(
-                    onTap: () => showStrictPrivacyPolicyDialog(context, isRu: _isRu, accent: widget.accent),
-                    child: Text(_isRu ? 'Мне 16+ лет, принимаю Правила и Политику' : 'I am 16+, accept Rules & Privacy', style: TextStyle(color: widget.accent, fontSize: 12, decoration: TextDecoration.underline)),
-                  ),
-                ),
-              ],
-            ),
-            if (_error.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(_error, style: const TextStyle(color: Colors.redAccent, fontSize: 12))),
-            const SizedBox(height: 12),
-            DaskayButton(
-              accent: widget.accent,
-              onTap: _busy ? null : _submitLocal,
-              child: Center(child: Text(_busy ? '...' : (_loginMode ? (_isRu ? 'Войти в аккаунт' : 'Sign In') : (_isRu ? 'Создать и войти' : 'Create & Enter')))),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(child: DaskayButton(accent: widget.accent, primary: false, onTap: _signInWithGoogleNative, child: const Center(child: Text('Google', style: TextStyle(fontSize: 12))))),
-                const SizedBox(width: 8),
-                Expanded(child: DaskayButton(accent: const Color(0xFF0077FF), primary: false, onTap: _openVkIdSheet, child: const Center(child: Text('VK ID', style: TextStyle(fontSize: 12))))),
-              ],
-            ),
-            Center(
-              child: TextButton(
-                onPressed: () => setState(() { _loginMode = !_loginMode; _error = ''; }),
-                child: Text(
-                  _loginMode
-                      ? (_isRu ? 'Нет аккаунта? Регистрация' : 'No account? Register')
-                      : (_isRu ? 'Уже есть аккаунт' : 'Already have an account'),
-                  style: TextStyle(color: widget.accent, fontSize: 12),
-                ),
-              ),
-            ),
-          ],
+  Widget _glassField(TextEditingController ctrl, String hint, IconData icon, {bool obscure = false}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+      ),
+      child: TextField(
+        controller: ctrl,
+        obscureText: obscure,
+        style: const TextStyle(color: Colors.white, fontSize: 14),
+        decoration: InputDecoration(
+          icon: Icon(icon, color: Colors.white70, size: 19),
+          hintText: hint,
+          hintStyle: const TextStyle(color: Colors.white38, fontSize: 13),
+          border: InputBorder.none,
         ),
       ),
     );
   }
+}
+
+class DaskayCallOverlay extends StatefulWidget {
+  final String peerName;
+  final String peerTag;
+  final bool withVideo;
+  final bool isWorldStage;
+  final Color accent;
+  final bool isRu;
+  final VoidCallback onEndCall;
+
+  const DaskayCallOverlay({
+    super.key,
+    required this.peerName,
+    required this.peerTag,
+    required this.withVideo,
+    required this.isWorldStage,
+    required this.accent,
+    required this.isRu,
+    required this.onEndCall,
+  });
+
+  @override
+  State<DaskayCallOverlay> createState() => _DaskayCallOverlayState();
+}
+
+class _DaskayCallOverlayState extends State<DaskayCallOverlay> {
+  bool _muted = false;
+  bool _speaker = true;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF06070D),
+      body: Stack(
+        children: [
+          DaskayLivingBackground(
+            bgColor: const Color(0xFF06070D),
+            accent: widget.accent,
+            style: 3,
+            isLight: false,
+            phase: 0.5,
+          ),
+          SafeArea(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: DaskayGlassBox(
+                    accent: widget.accent,
+                    radius: 24,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const DaskayLiveSymbol(symbolType: 'sun', size: 18),
+                        const SizedBox(width: 8),
+                        Text(
+                          widget.isWorldStage
+                              ? (widget.isRu ? 'Мировой голосовой эфир' : 'World Voice Stage')
+                              : (widget.isRu ? 'Живой перевод речи активен' : 'Live Voice Translation Active'),
+                          style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Column(
+                  children: [
+                    DaskayMascotAvatar(radius: 52, accent: widget.accent, frameStyle: 2),
+                    const SizedBox(height: 16),
+                    Text(widget.peerName, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 4),
+                    Text(widget.peerTag, style: TextStyle(color: widget.accent, fontSize: 14)),
+                  ],
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 34),
+                  child: DaskayGlassBox(
+                    accent: widget.accent,
+                    radius: 30,
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceAround,
+                      children: [
+                        IconButton(
+                          icon: Icon(_muted ? Icons.mic_off_rounded : Icons.mic_rounded, color: Colors.white, size: 26),
+                          onPressed: () => setState(() => _muted = !_muted),
+                        ),
+                        IconButton(
+                          icon: Icon(_speaker ? Icons.volume_up_rounded : Icons.hearing_rounded, color: Colors.white, size: 26),
+                          onPressed: () => setState(() => _speaker = !_speaker),
+                        ),
+                        DaskayButton(
+                          accent: const Color(0xFFE11D48),
+                          radius: 24,
+                          padding: const EdgeInsets.all(14),
+                          onTap: widget.onEndCall,
+                          child: const Icon(Icons.call_end_rounded, color: Colors.white, size: 26),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+void openHandwriteCanvasSheet({
+  required BuildContext context,
+  required Color accent,
+  required bool isRu,
+  required void Function(String recognizedText, String imagePath) onSendResult,
+}) {
+  final points = <Offset?>[];
+  final ctrl = TextEditingController();
+
+  showGeneralDialog(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'Canvas',
+    barrierColor: Colors.black54,
+    transitionDuration: const Duration(milliseconds: 340),
+    transitionBuilder: (_, anim, __, child) {
+      final c = CurvedAnimation(parent: anim, curve: Curves.easeOutQuart);
+      return FadeTransition(
+        opacity: c,
+        child: SlideTransition(position: Tween<Offset>(begin: const Offset(0, 0.2), end: Offset.zero).animate(c), child: child),
+      );
+    },
+    pageBuilder: (ctx, _, __) => Align(
+      alignment: Alignment.bottomCenter,
+      child: Material(
+        color: Colors.transparent,
+        child: StatefulBuilder(
+          builder: (ctx, setLocal) => Container(
+            margin: const EdgeInsets.fromLTRB(12, 0, 12, 14),
+            child: DaskayGlassBox(
+              accent: accent,
+              radius: 28,
+              blurSigma: 24,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(isRu ? 'Живой холст' : 'Live Canvas', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                      DaskayButton(
+                        accent: accent,
+                        primary: false,
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        onTap: () => setLocal(() => points.clear()),
+                        child: Text(isRu ? 'Очистить' : 'Clear', style: const TextStyle(fontSize: 11)),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  GestureDetector(
+                    onPanUpdate: (d) => setLocal(() => points.add(d.localPosition)),
+                    onPanEnd: (_) => points.add(null),
+                    child: Container(
+                      height: 170,
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.05),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+                      ),
+                      child: CustomPaint(painter: _SketchPainter(points: points, color: Colors.white)),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: ctrl,
+                          style: const TextStyle(color: Colors.white, fontSize: 13),
+                          decoration: InputDecoration(
+                            hintText: isRu ? 'Подпись к рисунку...' : 'Caption...',
+                            hintStyle: const TextStyle(color: Colors.white38),
+                            border: InputBorder.none,
+                          ),
+                        ),
+                      ),
+                      DaskayButton(
+                        accent: accent,
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          onSendResult(ctrl.text.trim(), '');
+                        },
+                        child: Text(isRu ? 'Отправить' : 'Send', style: const TextStyle(fontSize: 12)),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _SketchPainter extends CustomPainter {
+  final List<Offset?> points;
+  final Color color;
+
+  _SketchPainter({required this.points, required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = color
+      ..strokeWidth = 3.2
+      ..strokeCap = StrokeCap.round;
+    for (int i = 0; i < points.length - 1; i++) {
+      if (points[i] != null && points[i + 1] != null) {
+        canvas.drawLine(points[i]!, points[i + 1]!, p);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _SketchPainter old) => true;
 }
