@@ -217,24 +217,184 @@ class TrackComment {
 
 class DaskayThemePreset {
   final String name;
+  final String ruName;
   final Color bg;
   final Color enBubble;
   final Color ruBubble;
   final Color accent;
+  final int wallpaperStyle;
+  final double radius;
+  final double blurSigma;
+  final double glassOpacity;
+  final double borderWidth;
+  final double rimStrength;
+  final double glowStrength;
+  final bool isLight;
+
   const DaskayThemePreset({
     required this.name,
+    required this.ruName,
     required this.bg,
     required this.enBubble,
     required this.ruBubble,
     required this.accent,
+    this.wallpaperStyle = 0,
+    this.radius = 22.0,
+    this.blurSigma = 18.0,
+    this.glassOpacity = 0.085,
+    this.borderWidth = 1.25,
+    this.rimStrength = 1.0,
+    this.glowStrength = 0.22,
+    this.isLight = false,
   });
 }
 
 const List<DaskayThemePreset> daskayBuiltInThemes = [
-  DaskayThemePreset(name: 'Liquid Void', bg: Color(0xFF0A0912), enBubble: Color(0xFF161426), ruBubble: Color(0xFF231D3D), accent: Color(0xFF9B6BFF)),
-  DaskayThemePreset(name: 'Cyber Glacier', bg: Color(0xFF07131A), enBubble: Color(0xFF102430), ruBubble: Color(0xFF173647), accent: Color(0xFF38BDF8)),
-  DaskayThemePreset(name: 'Solaris Gold', bg: Color(0xFF141008), enBubble: Color(0xFF241D10), ruBubble: Color(0xFF382C16), accent: Color(0xFFF59E0B)),
-  DaskayThemePreset(name: 'Aurora Mint', bg: Color(0xFF081410), enBubble: Color(0xFF11261F), ruBubble: Color(0xFF18382D), accent: Color(0xFF10B981)),
-  DaskayThemePreset(name: 'Crimson Velvet', bg: Color(0xFF14080C), enBubble: Color(0xFF261017), ruBubble: Color(0xFF3B1723), accent: Color(0xFFF43F5E)),
-  DaskayThemePreset(name: 'Porcelain Day', bg: Color(0xFFF0F4F8), enBubble: Color(0xFFFFFFFF), ruBubble: Color(0xFFE2E8F0), accent: Color(0xFF6366F1)),
+  DaskayThemePreset(
+    name: 'Obsidian',
+    ruName: 'Обсидиан',
+    bg: Color(0xFF07060D),
+    enBubble: Color(0xFF141122),
+    ruBubble: Color(0xFF211838),
+    accent: Color(0xFFC4B5FD),
+    wallpaperStyle: 0,
+    radius: 20,
+    blurSigma: 20,
+    glassOpacity: 0.08,
+    borderWidth: 1.3,
+    rimStrength: 1.05,
+    glowStrength: 0.18,
+  ),
+  DaskayThemePreset(
+    name: 'Frosted Mist',
+    ruName: 'Туманный эфир',
+    bg: Color(0xFF0D111A),
+    enBubble: Color(0xFF1A2234),
+    ruBubble: Color(0xFF243049),
+    accent: Color(0xFF93C5FD),
+    wallpaperStyle: 6,
+    radius: 26,
+    blurSigma: 30,
+    glassOpacity: 0.11,
+    borderWidth: 0.6,
+    rimStrength: 0.65,
+    glowStrength: 0.16,
+  ),
+  DaskayThemePreset(
+    name: 'Cyber Neon',
+    ruName: 'Ночной Неон',
+    bg: Color(0xFF040509),
+    enBubble: Color(0xFF0D1322),
+    ruBubble: Color(0xFF1D1030),
+    accent: Color(0xFF00F5D4),
+    wallpaperStyle: 4,
+    radius: 22,
+    blurSigma: 18,
+    glassOpacity: 0.075,
+    borderWidth: 1.45,
+    rimStrength: 1.25,
+    glowStrength: 0.45,
+  ),
+  DaskayThemePreset(
+    name: 'Glacier',
+    ruName: 'Ледяной ледник',
+    bg: Color(0xFF050E17),
+    enBubble: Color(0xFF0C2236),
+    ruBubble: Color(0xFF143552),
+    accent: Color(0xFF7CE8FF),
+    wallpaperStyle: 5,
+    radius: 10,
+    blurSigma: 16,
+    glassOpacity: 0.095,
+    borderWidth: 1.4,
+    rimStrength: 1.3,
+    glowStrength: 0.25,
+  ),
+  DaskayThemePreset(
+    name: 'Warm January',
+    ruName: 'Тёплый январь',
+    bg: Color(0xFF0B192C),
+    enBubble: Color(0xFF142B47),
+    ruBubble: Color(0xFF3A2824),
+    accent: Color(0xFFFDBA74),
+    wallpaperStyle: 8,
+    radius: 22,
+    blurSigma: 14,
+    glassOpacity: 0.07,
+    borderWidth: 0.9,
+    rimStrength: 0.55,
+    glowStrength: 0.15,
+  ),
+  DaskayThemePreset(
+    name: 'Aurora Borealis',
+    ruName: 'Северное сияние',
+    bg: Color(0xFF03060C),
+    enBubble: Color(0xFF0C1E2B),
+    ruBubble: Color(0xFF1A1738),
+    accent: Color(0xFF34D399),
+    wallpaperStyle: 3,
+    radius: 24,
+    blurSigma: 20,
+    glassOpacity: 0.08,
+    borderWidth: 1.2,
+    rimStrength: 1.0,
+    glowStrength: 0.30,
+  ),
+  DaskayThemePreset(
+    name: 'Velvet Rose',
+    ruName: 'Шёлковый кварц',
+    bg: Color(0xFF0E0814),
+    enBubble: Color(0xFF1E122B),
+    ruBubble: Color(0xFF331B36),
+    accent: Color(0xFFF4A6C1),
+    wallpaperStyle: 7,
+    radius: 24,
+    blurSigma: 22,
+    glassOpacity: 0.09,
+    borderWidth: 1.1,
+    rimStrength: 0.85,
+    glowStrength: 0.22,
+  ),
+  DaskayThemePreset(
+    name: 'Crystal Day',
+    ruName: 'Светлый хрусталь',
+    bg: Color(0xFFEEF2F7),
+    enBubble: Color(0xFFFFFFFF),
+    ruBubble: Color(0xFFD9EEFF),
+    accent: Color(0xFF0088CC),
+    wallpaperStyle: 9,
+    radius: 22,
+    blurSigma: 20,
+    glassOpacity: 0.58,
+    borderWidth: 1.15,
+    rimStrength: 1.0,
+    glowStrength: 0.14,
+    isLight: true,
+  ),
+];
+
+const List<String> daskayWallpaperNamesRu = [
+  'Размытый Обсидиан',
+  'Звездопад',
+  'Потоки Ветра',
+  'Северное Сияние',
+  'Кибер-Дождь',
+  'Ледяные Грани',
+  'Глубокий Расфокус',
+  'Светлячки',
+  'Пульс Горизонта',
+  'Чистый Минимал',
+];
+
+const List<String> daskayWallpaperNamesEn = [
+  'Blurred Obsidian',
+  'Meteor Shower',
+  'Silk Wind',
+  'Aurora Ribbons',
+  'Neon Rain',
+  'Glacier Prisms',
+  'Deep Bokeh Mist',
+  'Firefly Drift',
+  'Horizon Wave',
+  'Clean Minimal',
 ];
