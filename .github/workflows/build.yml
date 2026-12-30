@@ -1,51 +1,80 @@
-name: Build Daskay APK
-on: [push]
+name: Build Daskay Global APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '21'
-      - uses: subosito/flutter-action@v2
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
         with:
+          flutter-version: '3.24.5'
           channel: 'stable'
-      - run: mkdir -p assets/stickers
-      - run: flutter create . --platforms=android
-      - run: |
-          sed -i 's/android:label="duskay"/android:label="Daskay"/g' android/app/src/main/AndroidManifest.xml
-          sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/><uses-permission android:name="android.permission.RECORD_AUDIO"\/><uses-permission android:name="android.permission.CAMERA"\/><uses-permission android:name="android.permission.USE_BIOMETRIC"\/><uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"\/><application/' android/app/src/main/AndroidManifest.xml
-          sed -i 's/FlutterActivity/FlutterFragmentActivity/g' android/app/src/main/kotlin/com/example/duskay/MainActivity.kt || true
-          echo "-dontwarn com.google.mlkit.**" > android/app/proguard-rules.pro
-          sed -i 's/signingConfig = signingConfigs.getByName("debug")/signingConfig = signingConfigs.getByName("debug"); isMinifyEnabled = false; isShrinkResources = false/' android/app/build.gradle.kts || true
-          python3 -c "
-          import zlib, struct, os
-          def make_png(size):
-              raw = bytearray()
-              c = size / 2
-              for y in range(size):
-                  raw.append(0)
-                  for x in range(size):
-                      dx, dy = x - c, y - c
-                      d = (dx*dx + dy*dy) ** 0.5
-                      if d < size * 0.22:
-                          raw.extend([255, 255, 255, 255])
-                      elif size * 0.28 < d < size * 0.44:
-                          raw.extend([155, 107, 255, 255])
-                      else:
-                          raw.extend([10, 9, 18, 255])
-              def chunk(t, b):
-                  return struct.pack('>I', len(b)) + t + b + struct.pack('>I', zlib.crc32(t + b) & 0xffffffff)
-              ihdr = struct.pack('>IIBBBBB', size, size, 8, 6, 0, 0, 0)
-              return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', ihdr) + chunk(b'IDAT', zlib.compress(bytes(raw))) + chunk(b'IEND', b'')
-          for folder, sz in [('mipmap-mdpi',48),('mipmap-hdpi',72),('mipmap-xhdpi',96),('mipmap-xxhdpi',144),('mipmap-xxxhdpi',192)]:
-              os.makedirs(f'android/app/src/main/res/{folder}', exist_ok=True)
-              open(f'android/app/src/main/res/{folder}/ic_launcher.png','wb').write(make_png(sz))
-          "
-      - run: flutter build apk --release
-      - uses: actions/upload-artifact@v4
+          cache: true
+
+      - name: Generate 5 Daskay App Icons
+        run: |
+          python3 - << 'EOF'
+          import os, math
+          from PIL import Image, ImageDraw
+
+          icons = {
+              "ic_launcher": ((10, 9, 24), (196, 181, 253), (124, 232, 255)),
+              "ic_icon_liquid": ((6, 18, 36), (56, 189, 248), (244, 166, 193)),
+              "ic_icon_neon": ((5, 6, 12), (0, 245, 212), (255, 42, 133)),
+              "ic_icon_frost": ((8, 22, 44), (186, 230, 253), (255, 255, 255)),
+              "ic_icon_minimal": ((241, 245, 249), (15, 23, 42), (56, 189, 248)),
+          }
+          sizes = {"mipmap-mdpi": 48, "mipmap-hdpi": 72, "mipmap-xhdpi": 96, "mipmap-xxhdpi": 144, "mipmap-xxxhdpi": 192}
+          base = "android/app/src/main/res"
+
+          for folder, sz in sizes.items():
+              os.makedirs(f"{base}/{folder}", exist_ok=True)
+              for name, (bg, c1, c2) in icons.items():
+                  img = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
+                  draw = ImageDraw.Draw(img)
+                  pad = int(sz * 0.04)
+                  r = int(sz * 0.24)
+                  draw.rounded_rectangle([pad, pad, sz - pad, sz - pad], radius=r, fill=bg + (255,), outline=c1 + (220,), width=max(1, sz // 42))
+                  cx, cy = sz / 2, sz / 2
+                  r1, r2 = sz * 0.30, sz * 0.11
+                  pts = []
+                  for i in range(8):
+                      rad = r1 if i % 2 == 0 else r2
+                      ang = i * math.pi / 4 - math.pi / 2
+                      pts.append((cx + math.cos(ang) * rad, cy + math.sin(ang) * rad))
+                  draw.polygon(pts, fill=c1 + (245,), outline=c2 + (255,))
+                  img.save(f"{base}/{folder}/{name}.png")
+          EOF
+
+      - name: Print Debug Keystore SHA-1 for Google Sign-In
+        run: |
+          if [ -f ~/.android/debug.keystore ]; then
+            keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android | grep SHA1 || true
+          fi
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
         with:
-          name: Daskay-Global-APK
+          name: Daskay-Global-v2.2-release
           path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 14
