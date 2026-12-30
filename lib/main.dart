@@ -1,25 +1,18 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:flutter_tts/flutter_tts.dart';
-import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:local_auth/local_auth.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 import 'models.dart';
-import 'music_tab.dart';
 import 'services.dart';
 import 'settings_tab.dart';
-import 'social_tabs.dart';
 import 'stickers_rewards.dart';
 import 'widgets_extra.dart';
 
@@ -67,7 +60,6 @@ class _DaskayHomeScreenState extends State<DaskayHomeScreen> with TickerProvider
   String _myName = 'Explorer';
   String _myTag = '@explorer';
   String _myBio = 'Daskay Global';
-  String _myStatus = 'Online';
   String? _myAvatarPath;
   int _avatarPreset = 0;
   int _avatarTint = 0;
@@ -119,6 +111,7 @@ class _DaskayHomeScreenState extends State<DaskayHomeScreen> with TickerProvider
   bool _autoSpeak = false;
   double _speechRate = 0.5;
   double _speechPitch = 1.0;
+
   late final AnimationController _breathCtrl;
   late final AnimationController _shatterCtrl;
   late final AnimationController _themeWaveCtrl;
@@ -131,9 +124,8 @@ class _DaskayHomeScreenState extends State<DaskayHomeScreen> with TickerProvider
   String _activeChatId = 'translator';
   final Map<String, List<ChatMessage>> _messagesByChat = {};
   final Set<String> _deletingMsgIds = {};
-  final List<DaskayStory> _stories = [];
   List<String> _customStickers = [];
-  List<String> _unlockedBadges = ['first_word'];
+  final List<String> _unlockedBadges = ['first_word'];
 
   String _ghostTranslation = '';
   Timer? _ghostDebounce;
@@ -177,6 +169,15 @@ class _DaskayHomeScreenState extends State<DaskayHomeScreen> with TickerProvider
     super.dispose();
   }
 
+  Future<String> _translateText(String txt, bool isEn) async {
+    final sl = isEn ? 'en' : 'ru';
+    final tl = isEn ? 'ru' : 'en';
+    final cached = await DaskayServices.getCachedTranslation(txt, sl, tl);
+    if (cached != null && cached.isNotEmpty) return cached;
+    final res = await DaskayServices.translateGoogle(txt, sl, tl);
+    return res ?? txt;
+  }
+
   void _onChatScroll() {
     if (!_autoZenScroll || !_chatScrollCtrl.hasClients) return;
     final cur = _chatScrollCtrl.offset;
@@ -200,8 +201,8 @@ class _DaskayHomeScreenState extends State<DaskayHomeScreen> with TickerProvider
       return;
     }
     _ghostDebounce = Timer(const Duration(milliseconds: 360), () async {
-      final isEn = RegExp(r'[a-zA-Z]').hasMatch(txt) && !RegExp(r'[а-яА-ЯёЁ]').hasMatch(txt);
-      final res = await DaskayServices.translateSmart(txt, isEn ? 'en' : 'ru', isEn ? 'ru' : 'en', highAccuracy: _highAccuracy);
+      final isEn = DaskayServices.detectIsEnglish(txt);
+      final res = await _translateText(txt, isEn);
       if (mounted && _msgCtrl.text.trim() == txt) {
         setState(() => _ghostTranslation = res);
       }
@@ -210,34 +211,10 @@ class _DaskayHomeScreenState extends State<DaskayHomeScreen> with TickerProvider
 
   void _initSeedData() {
     _threads = [
-      DaskayChatThread(
-        id: 'translator',
-        title: _isRu ? 'Daskay Поток' : 'Daskay Flow',
-        tag: '@flow',
-        subtitle: _isRu ? 'Мгновенный двуязычный диалог' : 'Instant bilingual stream',
-        isPinned: true,
-        streakDays: 3,
-      ),
-      DaskayChatThread(
-        id: 'sandbox',
-        title: _isRu ? 'Песочница • Эхо' : 'Sandbox • Echo',
-        tag: '@sandbox',
-        subtitle: _isRu ? 'Тестовый собеседник с авто-переводом' : 'Live test peer with auto-translation',
-        avatarPreset: 2,
-        tintIndexOrPreset: 1,
-        streakDays: 7,
-      ),
-      DaskayChatThread(
-        id: 'daskay_news',
-        title: 'Daskay Official',
-        tag: '@daskay',
-        subtitle: _isRu ? 'Новости и обновления платформы' : 'Platform news & updates',
-        kind: 'channel',
-        avatarPreset: 3,
-        subscribersCount: 1420,
-      ),
+      DaskayChatThread(id: 'translator', title: _isRu ? 'Daskay Поток' : 'Daskay Flow', tag: '@flow', subtitle: _isRu ? 'Мгновенный двуязычный диалог' : 'Instant bilingual stream', isPinned: true, streakDays: 3),
+      DaskayChatThread(id: 'sandbox', title: _isRu ? 'Песочница • Эхо' : 'Sandbox • Echo', tag: '@sandbox', subtitle: _isRu ? 'Тестовый собеседник' : 'Live test peer', avatarPreset: 2, avatarTint: 1, streakDays: 7),
+      DaskayChatThread(id: 'daskay_news', title: 'Daskay Official', tag: '@daskay', subtitle: _isRu ? 'Новости и обновления' : 'Platform news', kind: 'channel', avatarPreset: 3, subscribersCount: 1420),
     ];
-
     _messagesByChat['translator'] = [
       ChatMessage(
         id: 'welcome_1',
@@ -249,20 +226,7 @@ class _DaskayHomeScreenState extends State<DaskayHomeScreen> with TickerProvider
         senderName: 'Daskay Flow',
       ),
     ];
-
-    _stories.add(
-      DaskayStory(
-        id: 'st_1',
-        authorName: 'Daskay Studio',
-        authorTag: '@daskay',
-        captionOrig: 'Optical Liquid Glass & 10 Living Wallpapers are live.',
-        captionTrans: 'Оптическое жидкое стекло и 10 живых обоев уже работают.',
-        cardAccent: const Color(0xFFC4B5FD),
-        expiresAt: DateTime.now().add(const Duration(hours: 24)).millisecondsSinceEpoch,
-      ),
-    );
   }
-
   Future<void> _loadState() async {
     final sp = await SharedPreferences.getInstance();
     setState(() {
@@ -362,6 +326,7 @@ class _DaskayHomeScreenState extends State<DaskayHomeScreen> with TickerProvider
     await sp.setBool('dk_bio_lock', _biometricLock);
     await sp.setBool('dk_autospeak', _autoSpeak);
   }
+
   void _applyThemePreset(DaskayThemePreset preset) {
     setState(() {
       _prevWaveBg = _bgColor;
@@ -385,9 +350,7 @@ class _DaskayHomeScreenState extends State<DaskayHomeScreen> with TickerProvider
   }
 
   void _toggleDayNightWithWave(bool toLight, [Offset origin = const Offset(0.85, 0.08)]) {
-    final targetPreset = toLight
-        ? daskayBuiltInThemes.firstWhere((t) => t.isLight)
-        : daskayBuiltInThemes.first;
+    final targetPreset = toLight ? daskayBuiltInThemes.firstWhere((t) => t.isLight) : daskayBuiltInThemes.first;
     _themeWaveOrigin = origin;
     _applyThemePreset(targetPreset);
   }
@@ -407,10 +370,10 @@ class _DaskayHomeScreenState extends State<DaskayHomeScreen> with TickerProvider
       setState(() => _ghostTranslation = '');
     }
 
-    final isEn = RegExp(r'[a-zA-Z]').hasMatch(raw) && !RegExp(r'[а-яА-ЯёЁ]').hasMatch(raw);
+    final isEn = DaskayServices.detectIsEnglish(raw);
     String trans = '';
     if (type == 'text') {
-      trans = await DaskayServices.translateSmart(raw, isEn ? 'en' : 'ru', isEn ? 'ru' : 'en', highAccuracy: _highAccuracy);
+      trans = await _translateText(raw, isEn);
     }
 
     final msg = ChatMessage(
@@ -446,15 +409,7 @@ class _DaskayHomeScreenState extends State<DaskayHomeScreen> with TickerProvider
         final replyTrans = isEn ? 'Got it! Your message arrived smoothly.' : 'Принято! Сообщение пришло плавно.';
         setState(() {
           _messagesByChat['sandbox']?.add(
-            ChatMessage(
-              id: 'm_echo_${DateTime.now().millisecondsSinceEpoch}',
-              chatId: 'sandbox',
-              orig: replyOrig,
-              trans: replyTrans,
-              isEn: !isEn,
-              senderTag: '@sandbox',
-              senderName: 'Sandbox',
-            ),
+            ChatMessage(id: 'm_echo_${DateTime.now().millisecondsSinceEpoch}', chatId: 'sandbox', orig: replyOrig, trans: replyTrans, isEn: !isEn, senderTag: '@sandbox', senderName: 'Sandbox'),
           );
         });
       });
@@ -500,10 +455,7 @@ class _DaskayHomeScreenState extends State<DaskayHomeScreen> with TickerProvider
       transitionDuration: Duration(milliseconds: _popupDurationMs),
       transitionBuilder: (_, anim, __, child) {
         final c = CurvedAnimation(parent: anim, curve: Curves.easeOutBack);
-        return FadeTransition(
-          opacity: c,
-          child: ScaleTransition(scale: Tween<double>(begin: 0.88, end: 1.0).animate(c), child: child),
-        );
+        return FadeTransition(opacity: c, child: ScaleTransition(scale: Tween<double>(begin: 0.88, end: 1.0).animate(c), child: child));
       },
       pageBuilder: (ctx, _, __) => Center(
         child: Material(
@@ -525,10 +477,7 @@ class _DaskayHomeScreenState extends State<DaskayHomeScreen> with TickerProvider
                         setState(() => msg.reaction = msg.reaction == r ? null : r);
                         Navigator.pop(ctx);
                       },
-                      child: Padding(
-                        padding: const EdgeInsets.all(6),
-                        child: Text(r, style: const TextStyle(fontSize: 22)),
-                      ),
+                      child: Padding(padding: const EdgeInsets.all(6), child: Text(r, style: const TextStyle(fontSize: 22))),
                     )).toList(),
                   ),
                   const SizedBox(height: 12),
@@ -542,13 +491,7 @@ class _DaskayHomeScreenState extends State<DaskayHomeScreen> with TickerProvider
                         setState(() => msg.pinned = !msg.pinned);
                         Navigator.pop(ctx);
                       },
-                      child: Center(
-                        child: Text(
-                          msg.pinned
-                              ? (_isRu ? 'Убрать из словаря' : 'Unpin from Dictionary')
-                              : (_isRu ? 'Закрепить в словарь' : 'Pin to Dictionary'),
-                        ),
-                      ),
+                      child: Center(child: Text(msg.pinned ? (_isRu ? 'Убрать из словаря' : 'Unpin') : (_isRu ? 'Закрепить в словарь' : 'Pin to Dictionary'))),
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -589,43 +532,26 @@ class _DaskayHomeScreenState extends State<DaskayHomeScreen> with TickerProvider
       ),
     );
   }
-
   TextStyle _styledText(double size, {Color? color, FontWeight? weight}) {
     FontWeight fw = weight ?? FontWeight.normal;
     String? family;
     if (_fontStyleIndex == 1) fw = FontWeight.w300;
     if (_fontStyleIndex == 2) fw = FontWeight.w700;
     if (_fontStyleIndex == 3) family = 'monospace';
-    return TextStyle(
-      fontSize: size,
-      color: color ?? _textColor,
-      fontWeight: fw,
-      fontFamily: family,
-      letterSpacing: _letterSpacing,
-    );
+    return TextStyle(fontSize: size, color: color ?? _textColor, fontWeight: fw, fontFamily: family, letterSpacing: _letterSpacing);
   }
 
   Widget _buildTransitionedTab(Widget child, Animation<double> anim) {
     if (_transitionStyle == 1) {
       final dir = _tabIndex >= _prevTabIndex ? 1.0 : -1.0;
-      return SlideTransition(
-        position: Tween<Offset>(begin: Offset(dir * 0.25, 0), end: Offset.zero)
-            .animate(CurvedAnimation(parent: anim, curve: Curves.easeOutQuart)),
-        child: FadeTransition(opacity: anim, child: child),
-      );
+      return SlideTransition(position: Tween<Offset>(begin: Offset(dir * 0.25, 0), end: Offset.zero).animate(CurvedAnimation(parent: anim, curve: Curves.easeOutQuart)), child: FadeTransition(opacity: anim, child: child));
     }
     if (_transitionStyle == 2) {
       return AnimatedBuilder(
         animation: anim,
         builder: (_, c) {
           final v = Curves.easeOutCubic.transform(anim.value);
-          return Transform(
-            alignment: Alignment.center,
-            transform: Matrix4.identity()
-              ..setEntry(3, 2, 0.0012)
-              ..rotateY((1.0 - v) * 0.45),
-            child: Opacity(opacity: v, child: c),
-          );
+          return Transform(alignment: Alignment.center, transform: Matrix4.identity()..setEntry(3, 2, 0.0012)..rotateY((1.0 - v) * 0.45), child: Opacity(opacity: v, child: c));
         },
         child: child,
       );
@@ -641,24 +567,15 @@ class _DaskayHomeScreenState extends State<DaskayHomeScreen> with TickerProvider
           final sc = _customZoomFrom + (1.0 - _customZoomFrom) * v;
           return Transform(
             alignment: Alignment.center,
-            transform: Matrix4.identity()
-              ..setEntry(3, 2, 0.001)
-              ..rotateY((1.0 - v) * _customTiltAngle)
-              ..scale(sc),
-            child: FractionalTranslation(
-              translation: Offset(_customSlideX * (1.0 - v), _customSlideY * (1.0 - v)),
-              child: Opacity(opacity: v, child: c),
-            ),
+            transform: Matrix4.identity()..setEntry(3, 2, 0.001)..rotateY((1.0 - v) * _customTiltAngle)..scale(sc),
+            child: FractionalTranslation(translation: Offset(_customSlideX * (1.0 - v), _customSlideY * (1.0 - v)), child: Opacity(opacity: v, child: c)),
           );
         },
         child: child,
       );
     }
     final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutQuart);
-    return FadeTransition(
-      opacity: curved,
-      child: ScaleTransition(scale: Tween<double>(begin: 0.95, end: 1.0).animate(curved), child: child),
-    );
+    return FadeTransition(opacity: curved, child: ScaleTransition(scale: Tween<double>(begin: 0.95, end: 1.0).animate(curved), child: child));
   }
 
   @override
@@ -667,14 +584,7 @@ class _DaskayHomeScreenState extends State<DaskayHomeScreen> with TickerProvider
       return DaskayAuthScreen(
         accent: _topColor,
         isRu: _isRu,
-        onComplete: ({
-          required String name,
-          required String tag,
-          required String bio,
-          required String secretKey,
-          required bool isRu,
-          required bool visibleInSearch,
-        }) {
+        onComplete: ({required String name, required String tag, required String bio, required String secretKey, required bool isRu, required bool visibleInSearch}) {
           setState(() {
             _myName = name;
             _myTag = tag;
@@ -716,25 +626,11 @@ class _DaskayHomeScreenState extends State<DaskayHomeScreen> with TickerProvider
           backgroundColor: _bgColor,
           body: Stack(
             children: [
-              DaskayLivingBackground(
-                bgColor: _bgColor,
-                accent: _topColor,
-                style: _wallpaperStyle,
-                isLight: isLight,
-                phase: breathVal,
-                customWallpaperPath: _customWallpaperPath,
-                wallpaperDim: _wallpaperDim,
-              ),
+              DaskayLivingBackground(bgColor: _bgColor, accent: _topColor, style: _wallpaperStyle, isLight: isLight, phase: breathVal, customWallpaperPath: _customWallpaperPath, wallpaperDim: _wallpaperDim),
               if (_themeWaveCtrl.isAnimating)
                 Positioned.fill(
                   child: IgnorePointer(
-                    child: CustomPaint(
-                      painter: _CircularThemeWavePainter(
-                        progress: Curves.easeOutCubic.transform(_themeWaveCtrl.value),
-                        origin: _themeWaveOrigin,
-                        oldColor: _prevWaveBg,
-                      ),
-                    ),
+                    child: CustomPaint(painter: _CircularThemeWavePainter(progress: Curves.easeOutCubic.transform(_themeWaveCtrl.value), origin: _themeWaveOrigin, oldColor: _prevWaveBg)),
                   ),
                 ),
               SafeArea(
@@ -744,44 +640,21 @@ class _DaskayHomeScreenState extends State<DaskayHomeScreen> with TickerProvider
                       duration: const Duration(milliseconds: 280),
                       curve: Curves.easeOutQuart,
                       height: _barsVisible ? 64 : 0,
-                      child: AnimatedOpacity(
-                        duration: const Duration(milliseconds: 220),
-                        opacity: _barsVisible ? 1.0 : 0.0,
-                        child: _buildDynamicIslandTopBar(isLight, breathVal, gyroVal),
-                      ),
+                      child: AnimatedOpacity(duration: const Duration(milliseconds: 220), opacity: _barsVisible ? 1.0 : 0.0, child: _buildDynamicIslandTopBar(isLight, breathVal, gyroVal)),
                     ),
                     Expanded(
                       child: AnimatedSwitcher(
                         duration: Duration(milliseconds: durMs),
                         transitionBuilder: _buildTransitionedTab,
-                        child: KeyedSubtree(
-                          key: ValueKey(_tabIndex),
-                          child: _buildCurrentTabBody(isLight, breathVal, gyroVal),
-                        ),
+                        child: KeyedSubtree(key: ValueKey(_tabIndex), child: _buildCurrentTabBody(isLight, breathVal, gyroVal)),
                       ),
                     ),
                   ],
                 ),
               ),
-              AnimatedPositioned(
-                duration: const Duration(milliseconds: 300),
-                curve: Curves.easeOutQuart,
-                left: 18,
-                right: 18,
-                bottom: _barsVisible ? 16 : -90,
-                child: _buildFloatingDockBar(isLight, breathVal, gyroVal),
-              ),
+              AnimatedPositioned(duration: const Duration(milliseconds: 300), curve: Curves.easeOutQuart, left: 18, right: 18, bottom: _barsVisible ? 16 : -90, child: _buildFloatingDockBar(isLight, breathVal, gyroVal)),
               if (_shatterCtrl.isAnimating)
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: CustomPaint(
-                      painter: LiquidGlassShatterPainter(
-                        progress: _shatterCtrl.value,
-                        accent: _topColor,
-                      ),
-                    ),
-                  ),
-                ),
+                Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: LiquidGlassShatterPainter(progress: _shatterCtrl.value, accent: _topColor)))),
             ],
           ),
         );
@@ -811,41 +684,19 @@ class _DaskayHomeScreenState extends State<DaskayHomeScreen> with TickerProvider
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
         child: Row(
           children: [
-            DaskayLiveSymbol(symbolType: 'crystal', size: 19),
+            const DaskayLiveSymbol(symbolType: 'crystal', size: 19),
             const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                _tabIndex == 0 ? activeThread.title : 'Daskay Global',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: txt, fontWeight: FontWeight.bold, fontSize: 15),
-              ),
-            ),
-            DaskayButton(
-              accent: _topColor,
-              primary: false,
-              isLight: isLight,
-              radius: 14,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              onTap: _toggleLiteModeWithShatter,
-              child: Text(_liteMode ? 'Lite' : 'Full', style: const TextStyle(fontSize: 11)),
-            ),
+            Expanded(child: Text(_tabIndex == 0 ? activeThread.title : 'Daskay Global', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: txt, fontWeight: FontWeight.bold, fontSize: 15))),
+            DaskayButton(accent: _topColor, primary: false, isLight: isLight, radius: 14, padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), onTap: _toggleLiteModeWithShatter, child: Text(_liteMode ? 'Lite' : 'Full', style: const TextStyle(fontSize: 11))),
             const SizedBox(width: 6),
             GestureDetector(
               onTapDown: (d) {
                 final sz = MediaQuery.of(context).size;
-                _toggleDayNightWithWave(
-                  !isLight,
-                  Offset(d.globalPosition.dx / sz.width, d.globalPosition.dy / sz.height),
-                );
+                _toggleDayNightWithWave(!isLight, Offset(d.globalPosition.dx / sz.width, d.globalPosition.dy / sz.height));
               },
               child: Container(
                 padding: const EdgeInsets.all(7),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: isLight ? 0.55 : 0.1),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
-                ),
+                decoration: BoxDecoration(color: Colors.white.withValues(alpha: isLight ? 0.55 : 0.1), shape: BoxShape.circle, border: Border.all(color: Colors.white.withValues(alpha: 0.3))),
                 child: DaskayLiveSymbol(symbolType: isLight ? 'moon' : 'sun', size: 16),
               ),
             ),
@@ -856,14 +707,7 @@ class _DaskayHomeScreenState extends State<DaskayHomeScreen> with TickerProvider
   }
 
   Widget _buildFloatingDockBar(bool isLight, double breath, Offset gyro) {
-    final icons = [
-      Icons.chat_bubble_outline_rounded,
-      Icons.people_outline_rounded,
-      Icons.album_outlined,
-      Icons.auto_awesome_outlined,
-      Icons.tune_rounded,
-    ];
-
+    final icons = [Icons.chat_bubble_outline_rounded, Icons.people_outline_rounded, Icons.book_outlined, Icons.auto_awesome_outlined, Icons.tune_rounded];
     return DaskayGlassBox(
       accent: _topColor,
       isLight: isLight,
@@ -900,13 +744,7 @@ class _DaskayHomeScreenState extends State<DaskayHomeScreen> with TickerProvider
                 color: active ? _topColor.withValues(alpha: isLight ? 0.24 : 0.28) : Colors.transparent,
                 border: active ? Border.all(color: Colors.white.withValues(alpha: 0.45), width: 1.1) : null,
               ),
-              child: Icon(
-                icons[i],
-                size: 22,
-                color: active
-                    ? (isLight ? const Color(0xFF0F172A) : Colors.white)
-                    : (isLight ? const Color(0xFF475569) : Colors.white60),
-              ),
+              child: Icon(icons[i], size: 22, color: active ? (isLight ? const Color(0xFF0F172A) : Colors.white) : (isLight ? const Color(0xFF475569) : Colors.white60)),
             ),
           );
         }),
@@ -915,50 +753,93 @@ class _DaskayHomeScreenState extends State<DaskayHomeScreen> with TickerProvider
   }
 
   Widget _buildCurrentTabBody(bool isLight, double breath, Offset gyro) {
+    final txt = isLight ? const Color(0xFF0F172A) : Colors.white;
+
     if (_tabIndex == 1) {
-      return ContactsSocialTab(
-        threads: _threads,
-        stories: _stories,
-        topColor: _topColor,
-        isLight: isLight,
-        surfaceMaterial: _surfaceMaterial,
-        isRu: _isRu,
-        myTag: _myTag,
-        onOpenChat: (id) => setState(() {
-          _activeChatId = id;
-          _tabIndex = 0;
-        }),
-        onCreateThread: (th) => setState(() => _threads.insert(0, th)),
-        onAddStory: (st) => setState(() => _stories.insert(0, st)),
-        onStartCall: (name, tag, video, stage) {
-          setState(() => _totalCalls += 1);
-          Navigator.of(context).push(
-            PageRouteBuilder(
-              pageBuilder: (_, __, ___) => DaskayCallOverlay(
-                peerName: name,
-                peerTag: tag,
-                withVideo: video,
-                isWorldStage: stage,
-                accent: _topColor,
-                isRu: _isRu,
-                onEndCall: () => Navigator.pop(context),
-              ),
-              transitionsBuilder: (_, a, __, c) => FadeTransition(opacity: a, child: c),
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(18, 10, 18, 110),
+        children: [
+          DaskayGlassBox(
+            accent: _topColor,
+            isLight: isLight,
+            radius: _cardRadius,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(_isRu ? 'Люди и Звонки' : 'People & Calls', style: TextStyle(color: txt, fontWeight: FontWeight.bold, fontSize: 16)),
+                DaskayButton(
+                  accent: _topColor,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  onTap: () => _openPhoneContactsInviteSheet(_topColor),
+                  child: Text(_isRu ? '+ Пригласить' : '+ Invite', style: const TextStyle(fontSize: 11)),
+                ),
+              ],
             ),
-          );
-        },
-        onInviteContacts: _openPhoneContactsInviteSheet,
+          ),
+          const SizedBox(height: 14),
+          ..._threads.map((th) => DaskayGlassBox(
+            accent: _topColor,
+            isLight: isLight,
+            radius: _cardRadius,
+            margin: const EdgeInsets.only(bottom: 10),
+            child: ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: DaskayMascotAvatar(presetIndex: th.avatarPreset, tintIndex: th.avatarTint, accent: _topColor),
+              title: Text(th.title, style: TextStyle(color: txt, fontWeight: FontWeight.bold)),
+              subtitle: Text(th.subtitle, style: TextStyle(color: txt.withValues(alpha: 0.65), fontSize: 12)),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    icon: Icon(Icons.call_outlined, color: _topColor),
+                    onPressed: () {
+                      setState(() => _totalCalls += 1);
+                      Navigator.push(context, MaterialPageRoute(builder: (_) => DaskayCallOverlay(peerName: th.title, peerTag: th.tag, withVideo: false, isWorldStage: false, accent: _topColor, isRu: _isRu, onEndCall: () => Navigator.pop(context))));
+                    },
+                  ),
+                  IconButton(
+                    icon: Icon(Icons.chat_bubble_outline_rounded, color: txt),
+                    onPressed: () => setState(() {
+                      _activeChatId = th.id;
+                      _tabIndex = 0;
+                    }),
+                  ),
+                ],
+              ),
+            ),
+          )),
+        ],
       );
     }
 
     if (_tabIndex == 2) {
-      return MusicLaneTab(
-        audioPlayer: _audio,
-        topColor: _topColor,
-        isLight: isLight,
-        surfaceMaterial: _surfaceMaterial,
-        isRu: _isRu,
-        myName: _myName,
+      final pinned = _messagesByChat.values.expand((e) => e).where((m) => m.pinned).toList();
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(18, 10, 18, 110),
+        children: [
+          DaskayGlassBox(
+            accent: _topColor,
+            isLight: isLight,
+            radius: _cardRadius,
+            child: Text(_isRu ? 'Закреплённый словарь (${pinned.length})' : 'Pinned Dictionary (${pinned.length})', style: TextStyle(color: txt, fontWeight: FontWeight.bold, fontSize: 16)),
+          ),
+          const SizedBox(height: 12),
+          if (pinned.isEmpty)
+            Center(child: Padding(padding: const EdgeInsets.only(top: 40), child: Text(_isRu ? 'Зажмите любое сообщение в чате, чтобы сохранить его сюда' : 'Long-press any message to save it here', style: TextStyle(color: txt.withValues(alpha: 0.6), fontSize: 13)))),
+          ...pinned.map((m) => DaskayGlassBox(
+            accent: _topColor,
+            isLight: isLight,
+            radius: _cardRadius,
+            margin: const EdgeInsets.only(bottom: 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(m.orig, style: TextStyle(color: txt, fontWeight: FontWeight.w600)),
+                if (m.trans.isNotEmpty) ...[const SizedBox(height: 4), Text(m.trans, style: TextStyle(color: _transColor, fontSize: 13))],
+              ],
+            ),
+          )),
+        ],
       );
     }
 
@@ -1124,6 +1005,7 @@ class _DaskayHomeScreenState extends State<DaskayHomeScreen> with TickerProvider
 
     return _buildCleanChatTab(isLight, breath, gyro);
   }
+
   Widget _buildCleanChatTab(bool isLight, double breath, Offset gyro) {
     final msgs = _messagesByChat[_activeChatId] ?? [];
     final txt = isLight ? const Color(0xFF0F172A) : Colors.white;
@@ -1188,10 +1070,7 @@ class _DaskayHomeScreenState extends State<DaskayHomeScreen> with TickerProvider
                           curve: Curves.easeOutBack,
                           builder: (_, v, child) => Opacity(
                             opacity: v.clamp(0.0, 1.0),
-                            child: Transform.translate(
-                              offset: Offset(0, (1.0 - v) * 14),
-                              child: Transform.scale(scale: 0.94 + v * 0.06, child: child),
-                            ),
+                            child: Transform.translate(offset: Offset(0, (1.0 - v) * 14), child: Transform.scale(scale: 0.94 + v * 0.06, child: child)),
                           ),
                           child: GestureDetector(
                             onLongPress: () => _openMessageActionMenu(m),
@@ -1228,10 +1107,7 @@ class _DaskayHomeScreenState extends State<DaskayHomeScreen> with TickerProvider
                                           Text(m.trans, style: _styledText(_fontSize - 1.5, color: _transColor)),
                                         ],
                                       ],
-                                      if (m.reaction != null) ...[
-                                        const SizedBox(height: 4),
-                                        Text(m.reaction!, style: const TextStyle(fontSize: 15)),
-                                      ],
+                                      if (m.reaction != null) ...[const SizedBox(height: 4), Text(m.reaction!, style: const TextStyle(fontSize: 15))],
                                     ],
                                   ),
                                 ),
@@ -1262,12 +1138,7 @@ class _DaskayHomeScreenState extends State<DaskayHomeScreen> with TickerProvider
                         const DaskayLiveSymbol(symbolType: 'crystal', size: 13),
                         const SizedBox(width: 8),
                         Expanded(
-                          child: Text(
-                            _ghostTranslation,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: txt.withValues(alpha: 0.78), fontSize: 12, fontStyle: FontStyle.italic),
-                          ),
+                          child: Text(_ghostTranslation, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: txt.withValues(alpha: 0.78), fontSize: 12, fontStyle: FontStyle.italic)),
                         ),
                       ],
                     ),
@@ -1299,7 +1170,7 @@ class _DaskayHomeScreenState extends State<DaskayHomeScreen> with TickerProvider
                     accent: _topColor,
                     isRu: _isRu,
                     customStickerPaths: _customStickers,
-                    popupDurationMs: _popupDurationMs,
+                    animDurationMs: _popupDurationMs,
                     onAddCustomSticker: (path) {
                       setState(() => _customStickers.add(path));
                       _saveState();
@@ -1362,13 +1233,6 @@ class _DaskayHomeScreenState extends State<DaskayHomeScreen> with TickerProvider
       barrierLabel: 'Contacts',
       barrierColor: Colors.black54,
       transitionDuration: Duration(milliseconds: _popupDurationMs),
-      transitionBuilder: (_, anim, __, child) {
-        final c = CurvedAnimation(parent: anim, curve: Curves.easeOutQuart);
-        return FadeTransition(
-          opacity: c,
-          child: SlideTransition(position: Tween<Offset>(begin: const Offset(0, 0.2), end: Offset.zero).animate(c), child: child),
-        );
-      },
       pageBuilder: (ctx, _, __) => Align(
         alignment: Alignment.bottomCenter,
         child: Material(
