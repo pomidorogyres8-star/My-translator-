@@ -64,6 +64,7 @@ jobs:
               rg = open(rg_path).read()
               hook = 'gradle.beforeProject { p -> p.plugins.withId("com.android.library") { p.android.ext.flutter = [compileSdkVersion: 36, minSdkVersion: 24, targetSdkVersion: 35, ndkVersion: "26.1.10909125"]; p.android { compileSdkVersion 36; defaultConfig { minSdkVersion 24; targetSdkVersion 35 } } } }\n'
               open(rg_path, "w").write(hook + rg)
+          open("android/app/proguard-rules.pro", "w").write("-dontwarn com.google.mlkit.vision.text.chinese.**\n-dontwarn com.google.mlkit.vision.text.devanagari.**\n-dontwarn com.google.mlkit.vision.text.japanese.**\n-dontwarn com.google.mlkit.vision.text.korean.**\n")
 
           ag_path = "android/app/build.gradle"
           if os.path.exists(ag_path):
@@ -74,12 +75,15 @@ jobs:
               g = g.replace("JavaVersion.VERSION_1_8", "JavaVersion.VERSION_17")
               if "multiDexEnabled" not in g:
                   g = g.replace("defaultConfig {", "defaultConfig {\n        multiDexEnabled true")
+              if "proguard-rules.pro" not in g:
+                  g = g.replace('signingConfig = signingConfigs.getByName("debug")', 'signingConfig = signingConfigs.getByName("debug")\n            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"')
+                  g = g.replace("signingConfig signingConfigs.debug", 'signingConfig signingConfigs.debug\n            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"')
               open(ag_path, "w").write(g)
 
           mf_path = "android/app/src/main/AndroidManifest.xml"
           if os.path.exists(mf_path):
               mf = open(mf_path).read()
-              perms = '<uses-permission android:name="android.permission.INTERNET"/><uses-permission android:name="android.permission.RECORD_AUDIO"/><uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/><uses-permission android:name="android.permission.BLUETOOTH"/><uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/><uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/><uses-permission android:name="android.permission.WAKE_LOCK"/><uses-permission android:name="com.android.launcher.permission.INSTALL_SHORTCUT"/><application'
+              perms = '<uses-permission android:name="android.permission.INTERNET"/><uses-permission android:name="android.permission.CAMERA"/><uses-permission android:name="android.permission.RECORD_AUDIO"/><uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/><uses-permission android:name="android.permission.BLUETOOTH"/><uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/><uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/><uses-permission android:name="android.permission.WAKE_LOCK"/><uses-permission android:name="com.android.launcher.permission.INSTALL_SHORTCUT"/><application'
               if "FOREGROUND_SERVICE_MEDIA_PLAYBACK" not in mf:
                   mf = mf.replace("<application", perms, 1)
               mf = mf.replace('android:label="daskay_global"', 'android:label="Daskay"')
@@ -112,12 +116,6 @@ jobs:
           python3 setup_android.py
           rm -f setup_android.py
 
-      - name: Print Debug Keystore SHA-1
-        run: |
-          if [ -f ~/.android/debug.keystore ]; then
-            keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android | grep SHA1 || true
-          fi
-
       - name: Install dependencies
         run: flutter pub get
 
@@ -127,6 +125,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Daskay-Global-v2.2-release
+          name: Daskay-Global-v2.3-release
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 14
+
