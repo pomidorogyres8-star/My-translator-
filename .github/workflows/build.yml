@@ -35,6 +35,17 @@ jobs:
           import os, math
           from PIL import Image, ImageDraw
 
+          gradle_file = "android/app/build.gradle"
+          if os.path.exists(gradle_file):
+              with open(gradle_file, "r") as f:
+                  g = f.read()
+              g = g.replace("compileSdk = flutter.compileSdkVersion", "compileSdk = 36")
+              g = g.replace("compileSdkVersion flutter.compileSdkVersion", "compileSdkVersion 36")
+              g = g.replace("minSdk = flutter.minSdkVersion", "minSdk = 23")
+              g = g.replace("minSdkVersion flutter.minSdkVersion", "minSdkVersion 23")
+              with open(gradle_file, "w") as f:
+                  f.write(g)
+
           icons = {
               "ic_launcher": ((10, 9, 24), (196, 181, 253), (124, 232, 255)),
               "ic_icon_liquid": ((6, 18, 36), (56, 189, 248), (244, 166, 193)),
