@@ -444,28 +444,6 @@ class _DaskayMusicHubTabState extends State<DaskayMusicHubTab> {
 
   Widget _art() => Container(width: 44, height: 44, color: widget.accent.withOpacity(0.35), child: const Icon(Icons.music_note_rounded, color: Colors.white));
 }
-
-class DaskayMusicMiniBar extends StatelessWidget {
-  final DaskayMusicHubController ctrl;
-  final Color accent;
-  final bool isLight;
-  final VoidCallback onExpand;
-
-  const DaskayMusicMiniBar({super.key, required this.ctrl, required this.accent, required this.isLight, required this.onExpand});
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: ctrl,
-      builder: (context, _) {
-        final t = ctrl.currentTrack;
-        if (t == null) return const SizedBox.shrink();
-        final textCol = isLight ? const Color(0xFF0F172A) : Colors.white;
-        final isSaved = ctrl.isInLibrary(t.id);
-        final progress = ctrl.duration.inMilliseconds > 0 ? (ctrl.position.inMilliseconds / ctrl.duration.inMilliseconds).clamp(0.0, 1.0) : 0.0;
-
-        return GestureDetector(
-          onTap: onExpand,
 class DaskayMusicMiniBar extends StatelessWidget {
   final DaskayMusicHubController ctrl;
   final Color accent;
@@ -526,6 +504,7 @@ class DaskayMusicMiniBar extends StatelessWidget {
     );
   }
 }
+
 class DaskayFullMusicPlayerSheet extends StatefulWidget {
   final DaskayMusicHubController ctrl;
   final Color accent;
@@ -642,7 +621,16 @@ class _DaskayFullMusicPlayerSheetState extends State<DaskayFullMusicPlayerSheet>
                               Expanded(
                                 child: RotatedBox(
                                   quarterTurns: 3,
-                                  child: Slider(value: widget.ctrl.eqBands[i].clamp(-6.0, 6.0), min: -6.0, max: 6.0, activeColor: textCol, onChanged: (v) => setState(() { _selectedBand = i; widget.ctrl.eqBands[i] = v; })),
+                                  child: Slider(
+                                    value: widget.ctrl.eqBands[i].clamp(-6.0, 6.0),
+                                    min: -6.0,
+                                    max: 6.0,
+                                    activeColor: textCol,
+                                    onChanged: (v) => setState(() {
+                                      _selectedBand = i;
+                                      widget.ctrl.eqBands[i] = v;
+                                    }),
+                                  ),
                                 ),
                               ),
                               Text(freqs[i], style: TextStyle(color: textCol, fontSize: 9.5)),
@@ -656,7 +644,11 @@ class _DaskayFullMusicPlayerSheetState extends State<DaskayFullMusicPlayerSheet>
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
                     for (final q in ['128', '320', 'FLAC'])
-                      ChoiceChip(label: Text(q), selected: widget.ctrl.qualityTier == q, onSelected: (_) => widget.ctrl.setQualityTier(q)),
+                      ChoiceChip(
+                        label: Text(q),
+                        selected: widget.ctrl.qualityTier == q,
+                        onSelected: (_) => widget.ctrl.setQualityTier(q),
+                      ),
                   ],
                 ),
               ] else ...[
@@ -671,7 +663,8 @@ class _DaskayFullMusicPlayerSheetState extends State<DaskayFullMusicPlayerSheet>
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(l.orig, style: TextStyle(color: textCol, fontSize: 15, fontWeight: FontWeight.w700)),
-                            if ((l.trans ?? '').isNotEmpty) Text(l.trans!, style: TextStyle(color: widget.accent, fontSize: 13)),
+                            if ((l.trans ?? '').isNotEmpty)
+                              Text(l.trans!, style: TextStyle(color: widget.accent, fontSize: 13)),
                           ],
                         ),
                       );
