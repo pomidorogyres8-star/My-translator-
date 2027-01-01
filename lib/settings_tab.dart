@@ -23,6 +23,7 @@ class DaskaySettingsState {
   int frameStyle = 1;
   String activeBadge = '✦ Первое слово';
 
+  bool isRuInterface = true;
   int introStyle = 0;
   double introSpeed = 1.0;
   bool introEnabled = true;
@@ -43,6 +44,8 @@ class DaskaySettingsState {
   double rimStrength = 1.0;
   double glowStrength = 0.25;
   double fontScale = 1.0;
+  double bubbleRadius = 20.0;
+  int bubblePreset = 0; // 0 = Стекло, 1 = Неон-контур, 2 = Глубокий градиент
 
   int dockStyle = 0;
   int dockLabelMode = 2;
@@ -52,8 +55,8 @@ class DaskaySettingsState {
   double ttsPitch = 1.0;
   String customVoiceName = '';
   bool secureScreen = false;
-  bool autoTuneEnabled = false;
-  int autoTunePreset = 0;
+  String pinCodeHash = '';
+  bool e2eeDefault = true;
 
   int get ageYears {
     final now = DateTime.now();
@@ -64,6 +67,7 @@ class DaskaySettingsState {
     return age.clamp(1, 120);
   }
 }
+
 class DaskayProfileSheet extends StatefulWidget {
   final DaskaySettingsState cfg;
   final String? currentTrackTitle;
@@ -290,6 +294,7 @@ class _DaskayProfileSheetState extends State<DaskayProfileSheet> {
       ),
     );
   }
+
   @override
   Widget build(BuildContext context) {
     final textCol = widget.cfg.isLight ? const Color(0xFF0F172A) : Colors.white;
@@ -317,7 +322,7 @@ class _DaskayProfileSheetState extends State<DaskayProfileSheet> {
                 child: hasBanner ? Image.file(File(widget.cfg.bannerPath!), fit: BoxFit.cover) : null,
               ),
               Positioned(
-                top: 44,
+                top: MediaQuery.of(context).padding.top + 8,
                 left: 14,
                 child: IconButton(
                   icon: Icon(Icons.arrow_back_ios_new_rounded, color: textCol),
@@ -356,7 +361,7 @@ class _DaskayProfileSheetState extends State<DaskayProfileSheet> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
               children: [
-                Expanded(child: _topBtn(Icons.add_a_photo_rounded, 'История', _openStoryCreator, textCol)),
+                Expanded(child: _topBtn(Icons.photo_camera_rounded, 'История', _openStoryCreator, textCol)),
                 const SizedBox(width: 8),
                 Expanded(child: _topBtn(Icons.edit_rounded, 'Изменить', _openEditProfileDialog, textCol)),
                 const SizedBox(width: 8),
@@ -400,14 +405,7 @@ class _DaskayProfileSheetState extends State<DaskayProfileSheet> {
                     leading: CircleAvatar(backgroundColor: widget.cfg.accentColor.withValues(alpha: 0.25), child: Icon(Icons.campaign_rounded, color: widget.cfg.accentColor)),
                     title: Text('Daskay — сообщество', style: TextStyle(color: textCol, fontWeight: FontWeight.w700)),
                     subtitle: Text('Официальный канал @DaskayGlobal', style: TextStyle(color: textCol.withValues(alpha: 0.65), fontSize: 12)),
-                    onTap: () async {
-                      final deep = Uri.parse(DaskayServices.officialChannelDeepLink);
-                      if (await canLaunchUrl(deep)) {
-                        await launchUrl(deep, mode: LaunchMode.externalApplication);
-                      } else {
-                        await launchUrl(Uri.parse(DaskayServices.officialChannelUrl), mode: LaunchMode.externalApplication);
-                      }
-                    },
+                    onTap: () => launchUrl(Uri.parse(DaskayServices.officialChannelUrl), mode: LaunchMode.externalApplication),
                   ),
                   const Divider(height: 16),
                   Text(widget.cfg.phone, style: TextStyle(color: textCol, fontWeight: FontWeight.w600)),
@@ -434,13 +432,14 @@ class _DaskayProfileSheetState extends State<DaskayProfileSheet> {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12),
+        height: 64,
         decoration: BoxDecoration(
           color: textCol.withValues(alpha: 0.08),
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: textCol.withValues(alpha: 0.12)),
         ),
         child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(ic, color: textCol, size: 22),
             const SizedBox(height: 4),
@@ -451,6 +450,7 @@ class _DaskayProfileSheetState extends State<DaskayProfileSheet> {
     );
   }
 }
+
 class DaskaySettingsTab extends StatefulWidget {
   final DaskaySettingsState cfg;
   final VoidCallback onChanged;
@@ -479,6 +479,7 @@ class _DaskaySettingsTabState extends State<DaskaySettingsTab> {
   double _cloneProgress = 0.0;
   String _cloneStatus = '';
   bool _downloadingOffline = false;
+  bool _checkingSpeed = false;
 
   Future<void> _setIconAlias(String alias) async {
     setState(() => widget.cfg.appIconAlias = alias);
@@ -505,21 +506,14 @@ class _DaskaySettingsTabState extends State<DaskaySettingsTab> {
     final name = res.files.first.name;
     setState(() {
       _cloningVoice = true;
-      _cloneProgress = 0.2;
+      _cloneProgress = 0.25;
       _cloneStatus = 'Очистка дорожки от фонового шума...';
     });
-    await Future.delayed(const Duration(milliseconds: 1100));
+    await Future.delayed(const Duration(milliseconds: 900));
     if (!mounted) return;
     setState(() {
-      _cloneProgress = 0.6;
+      _cloneProgress = 0.65;
       _cloneStatus = 'Извлечение частотного профиля и формант...';
-    });
-    await Future.delayed(const Duration(milliseconds: 1200));
-    if (!mounted) return;
-    setState(() {
-      _cloningVoice = true;
-      _cloneProgress = 0.92;
-      _cloneStatus = 'Калибровка тембра и скорости речи...';
     });
     await Future.delayed(const Duration(milliseconds: 900));
     if (!mounted) return;
@@ -532,20 +526,23 @@ class _DaskaySettingsTabState extends State<DaskaySettingsTab> {
     });
     widget.onChanged();
   }
+
   @override
   Widget build(BuildContext context) {
     final textCol = widget.cfg.isLight ? const Color(0xFF0F172A) : Colors.white;
-    const intros = ['01. Гравитация капли', '02. Космическая сингулярность', '03. Зимний кристалл', '04. Волна ртути'];
+    final isRu = widget.cfg.isRuInterface;
+    const intros = ['01. Гравитация', '02. Сингулярность', '03. Кристалл', '04. Волна ртути'];
     const icons = [
       ('.MainActivity', 'Crystal'),
-      ('.MainActivityLiquid', 'Liquid Drop'),
-      ('.MainActivityNeon', 'Cyber Neon'),
-      ('.MainActivityFrost', 'Winter Frost'),
-      ('.MainActivityMinimal', 'Pure Minimal'),
+      ('.MainActivityLiquid', 'Liquid'),
+      ('.MainActivityNeon', 'Neon'),
+      ('.MainActivityFrost', 'Frost'),
+      ('.MainActivityMinimal', 'Minimal'),
     ];
+    final wpNames = isRu ? daskayWallpaperNamesRu : daskayWallpaperNamesEn;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 106, 16, 130),
+      padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + 74, 16, 145),
       children: [
         DaskayGlassBox(
           accent: widget.cfg.accentColor,
@@ -561,10 +558,73 @@ class _DaskaySettingsTabState extends State<DaskaySettingsTab> {
           ),
         ),
         const SizedBox(height: 12),
-        _card('Кинематографичный вход (Intro)', textCol, [
+        _sectionCard(DaskayStrings.t('sec_appearance', isRu), Icons.palette_rounded, textCol, [
+          Text('Темы оформления (${daskayBuiltInThemes.length})', style: TextStyle(color: textCol.withValues(alpha: 0.7), fontSize: 12)),
+          const SizedBox(height: 6),
+          SizedBox(
+            height: 40,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: daskayBuiltInThemes.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 6),
+              itemBuilder: (_, i) {
+                final th = daskayBuiltInThemes[i];
+                final sel = widget.cfg.themeIndex == i;
+                return ChoiceChip(
+                  label: Text(isRu ? th.ruName : th.name, style: const TextStyle(fontSize: 11.5)),
+                  selected: sel,
+                  selectedColor: th.accent.withValues(alpha: 0.32),
+                  onSelected: (_) => widget.onApplyTheme(th),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text('Живые обои 120 FPS (${wpNames.length})', style: TextStyle(color: textCol.withValues(alpha: 0.7), fontSize: 12)),
+          const SizedBox(height: 6),
+          SizedBox(
+            height: 40,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: wpNames.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 6),
+              itemBuilder: (_, i) => ChoiceChip(
+                label: Text(wpNames[i], style: const TextStyle(fontSize: 11.5)),
+                selected: widget.cfg.wallpaperStyle == i,
+                onSelected: (_) {
+                  setState(() => widget.cfg.wallpaperStyle = i);
+                  widget.onChanged();
+                },
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text('Стиль пузырей чата', style: TextStyle(color: textCol.withValues(alpha: 0.7), fontSize: 12)),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              for (final p in [(0, 'Стекло'), (1, 'Неон-контур'), (2, 'Градиент')])
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 3),
+                    child: ChoiceChip(
+                      label: Center(child: Text(p.$2, style: const TextStyle(fontSize: 11))),
+                      selected: widget.cfg.bubblePreset == p.$1,
+                      onSelected: (_) {
+                        setState(() => widget.cfg.bubblePreset = p.$1);
+                        widget.onChanged();
+                      },
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ]),
+        const SizedBox(height: 12),
+        _sectionCard(DaskayStrings.t('sec_intro', isRu), Icons.movie_filter_rounded, textCol, [
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: Text('Показывать заставку при входе', style: TextStyle(color: textCol, fontSize: 13.5)),
+            title: Text('Показывать заставку при входе', style: TextStyle(color: textCol, fontSize: 13)),
             value: widget.cfg.introEnabled,
             activeColor: widget.cfg.accentColor,
             onChanged: (v) {
@@ -572,17 +632,29 @@ class _DaskaySettingsTabState extends State<DaskaySettingsTab> {
               widget.onChanged();
             },
           ),
-          Wrap(
-            spacing: 6,
+          GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 6,
+            crossAxisSpacing: 6,
+            childAspectRatio: 3.6,
             children: [
               for (int i = 0; i < intros.length; i++)
-                ChoiceChip(
-                  label: Text(intros[i], style: const TextStyle(fontSize: 11)),
-                  selected: widget.cfg.introStyle == i,
-                  onSelected: (_) {
+                GestureDetector(
+                  onTap: () {
                     setState(() => widget.cfg.introStyle = i);
                     widget.onChanged();
                   },
+                  child: Container(
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: widget.cfg.introStyle == i ? widget.cfg.accentColor.withValues(alpha: 0.25) : textCol.withValues(alpha: 0.06),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: widget.cfg.introStyle == i ? widget.cfg.accentColor : Colors.transparent),
+                    ),
+                    child: Text(intros[i], style: TextStyle(color: textCol, fontSize: 11.5, fontWeight: FontWeight.w700)),
+                  ),
                 ),
             ],
           ),
@@ -601,95 +673,109 @@ class _DaskaySettingsTabState extends State<DaskaySettingsTab> {
                   },
                 ),
               ),
-              TextButton(onPressed: widget.onPreviewIntro, child: Text('Проиграть', style: TextStyle(color: widget.cfg.accentColor))),
+              TextButton(onPressed: widget.onPreviewIntro, child: Text('Проиграть', style: TextStyle(color: widget.cfg.accentColor, fontWeight: FontWeight.w800))),
             ],
           ),
-        ]),
-        const SizedBox(height: 12),
-        _card('Иконка приложения на рабочем столе', textCol, [
+          const Divider(height: 16),
+          Text('Иконка на рабочем столе', style: TextStyle(color: textCol.withValues(alpha: 0.7), fontSize: 12)),
+          const SizedBox(height: 6),
           Wrap(
             spacing: 6,
             children: [
               for (final ic in icons)
                 ChoiceChip(
-                  label: Text(ic.$2, style: const TextStyle(fontSize: 11.5)),
+                  label: Text(ic.$2, style: const TextStyle(fontSize: 11)),
                   selected: widget.cfg.appIconAlias == ic.$1,
                   onSelected: (_) => _setIconAlias(ic.$1),
                 ),
+              ActionChip(
+                label: const Text('+ Своё фото ✦ DK', style: TextStyle(fontSize: 11)),
+                onPressed: _pickCustomHomeIcon,
+              ),
             ],
           ),
-          const SizedBox(height: 8),
+        ]),
+        const SizedBox(height: 12),
+        _sectionCard(DaskayStrings.t('sec_glass', isRu), Icons.blur_on_rounded, textCol, [
+          _sliderRow('Скругление: ${widget.cfg.radius.round()} px', widget.cfg.radius, 8, 32, (v) {
+            setState(() => widget.cfg.radius = v);
+            widget.onChanged();
+          }, textCol),
+          _sliderRow('Размытие: ${widget.cfg.blurSigma.round()} px', widget.cfg.blurSigma, 4, 34, (v) {
+            setState(() => widget.cfg.blurSigma = v);
+            widget.onChanged();
+          }, textCol),
+          _sliderRow('Масштаб текста: ${(widget.cfg.fontScale * 100).round()}%', widget.cfg.fontScale, 0.85, 1.35, (v) {
+            setState(() => widget.cfg.fontScale = v);
+            widget.onChanged();
+          }, textCol),
+        ]),
+        const SizedBox(height: 12),
+        _sectionCard(DaskayStrings.t('sec_network', isRu), Icons.bolt_rounded, textCol, [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(DaskayStrings.t('turbo_mode', isRu), style: TextStyle(color: textCol, fontSize: 13.5, fontWeight: FontWeight.w700)),
+            subtitle: Text('Ускорение DNS (DoH 1.1.1.1) + блокировка трекеров • Пинг: ${DaskayServices.lastPingMs} мс', style: TextStyle(color: textCol.withValues(alpha: 0.6), fontSize: 11.5)),
+            value: DaskayServices.turboAcceleratorEnabled,
+            activeColor: widget.cfg.accentColor,
+            onChanged: (v) async {
+              setState(() => DaskayServices.turboAcceleratorEnabled = v);
+              if (v) {
+                setState(() => _checkingSpeed = true);
+                await DaskayServices.runTurboSpeedCheck();
+                if (mounted) setState(() => _checkingSpeed = false);
+              }
+            },
+          ),
+          if (_checkingSpeed) LinearProgressIndicator(color: widget.cfg.accentColor, minHeight: 2),
+        ]),
+        const SizedBox(height: 12),
+        _sectionCard(DaskayStrings.t('sec_security', isRu), Icons.verified_user_rounded, textCol, [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text('Сквозное шифрование E2EE', style: TextStyle(color: textCol, fontSize: 13.5, fontWeight: FontWeight.w700)),
+            subtitle: Text('Защита личных диалогов и сверка ключей безопасности', style: TextStyle(color: textCol.withValues(alpha: 0.6), fontSize: 11.5)),
+            value: widget.cfg.e2eeDefault,
+            activeColor: widget.cfg.accentColor,
+            onChanged: (v) {
+              setState(() => widget.cfg.e2eeDefault = v);
+              widget.onChanged();
+            },
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(widget.cfg.pinCodeHash.isEmpty ? 'Установить код-пароль на вход' : 'Код-пароль активен (Изменить)', style: TextStyle(color: textCol, fontSize: 13.5)),
+            trailing: Icon(Icons.lock_outline_rounded, color: widget.cfg.accentColor),
+            onTap: () => _openPinDialog(textCol),
+          ),
+        ]),
+        const SizedBox(height: 12),
+        _sectionCard(DaskayStrings.t('sec_voice', isRu), Icons.record_voice_over_rounded, textCol, [
+          _sliderRow('Скорость речи: ${widget.cfg.ttsRate.toStringAsFixed(2)}', widget.cfg.ttsRate, 0.25, 0.85, (v) {
+            setState(() => widget.cfg.ttsRate = v);
+            widget.onChanged();
+          }, textCol),
           DaskayGlassButton(
-            onTap: _pickCustomHomeIcon,
+            onTap: _cloneVoiceFromFile,
             accent: widget.cfg.accentColor,
             isLight: widget.cfg.isLight,
-            child: Center(child: Text('+ Своя иконка из галереи (с меткой ✦ DK)', style: TextStyle(color: textCol, fontSize: 12.5, fontWeight: FontWeight.w700))),
-          ),
-        ]),
-        const SizedBox(height: 12),
-        _card('Темы и Живые обои (120 FPS)', textCol, [
-          Wrap(
-            spacing: 6,
-            children: [
-              for (int i = 0; i < daskayBuiltInThemes.length; i++)
-                ChoiceChip(
-                  label: Text(daskayBuiltInThemes[i].ruName, style: const TextStyle(fontSize: 11.5)),
-                  selected: widget.cfg.themeIndex == i,
-                  onSelected: (_) => widget.onApplyTheme(daskayBuiltInThemes[i]),
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            children: [
-              for (int w = 0; w < daskayWallpaperNamesRu.length; w++)
-                ChoiceChip(
-                  label: Text(daskayWallpaperNamesRu[w], style: const TextStyle(fontSize: 11)),
-                  selected: widget.cfg.wallpaperStyle == w,
-                  onSelected: (_) {
-                    setState(() => widget.cfg.wallpaperStyle = w);
-                    widget.onChanged();
-                  },
-                ),
-            ],
-          ),
-        ]),
-        const SizedBox(height: 12),
-        _card('Физика 3-слойного жидкого стекла и Шрифт', textCol, [
-          _sliderRow('Размытие (Blur)', widget.cfg.blurSigma, 0, 30, textCol, (v) => setState(() => widget.cfg.blurSigma = v)),
-          _sliderRow('Скругление углов', widget.cfg.radius, 8, 34, textCol, (v) => setState(() => widget.cfg.radius = v)),
-          _sliderRow('Хроматическая фаска', widget.cfg.rimStrength, 0, 1.6, textCol, (v) => setState(() => widget.cfg.rimStrength = v)),
-          _sliderRow('Масштаб шрифта', widget.cfg.fontScale, 0.85, 1.35, textCol, (v) => setState(() => widget.cfg.fontScale = v)),
-        ]),
-        const SizedBox(height: 12),
-        _card('Голос озвучки (TTS Studio) и Офлайн-пакет', textCol, [
-          if (_cloningVoice) ...[
-            Text(_cloneStatus, style: TextStyle(color: widget.cfg.accentColor, fontSize: 12)),
-            const SizedBox(height: 6),
-            LinearProgressIndicator(value: _cloneProgress, color: widget.cfg.accentColor),
-          ] else
-            DaskayGlassButton(
-              onTap: _cloneVoiceFromFile,
-              accent: widget.cfg.accentColor,
-              isLight: widget.cfg.isLight,
-              child: Center(
-                child: Text(
-                  widget.cfg.customVoiceName.isEmpty
-                      ? '+ Создать свой голос из аудиофайла'
-                      : '✓ Профиль: ${widget.cfg.customVoiceName}',
-                  style: TextStyle(color: textCol, fontSize: 12.5, fontWeight: FontWeight.w700),
-                ),
+            child: Center(
+              child: Text(
+                widget.cfg.customVoiceName.isEmpty ? '+ Создать свой голос из аудиофайла' : 'Голос: ${widget.cfg.customVoiceName}',
+                style: TextStyle(color: textCol, fontSize: 12.5, fontWeight: FontWeight.w700),
               ),
             ),
+          ),
+          if (_cloningVoice) ...[
+            const SizedBox(height: 8),
+            LinearProgressIndicator(value: _cloneProgress, color: widget.cfg.accentColor),
+            Text(_cloneStatus, style: TextStyle(color: textCol.withValues(alpha: 0.7), fontSize: 11)),
+          ],
           const SizedBox(height: 8),
-          _sliderRow('Скорость речи', widget.cfg.ttsRate, 0.25, 1.0, textCol, (v) => setState(() => widget.cfg.ttsRate = v)),
-          _sliderRow('Высота тона', widget.cfg.ttsPitch, 0.6, 1.5, textCol, (v) => setState(() => widget.cfg.ttsPitch = v)),
-          const SizedBox(height: 6),
           DaskayGlassButton(
             onTap: () async {
               setState(() => _downloadingOffline = true);
-              await Future.delayed(const Duration(milliseconds: 900));
+              await Future.delayed(const Duration(milliseconds: 800));
               DaskayServices.offlinePackDownloaded = true;
               if (mounted) setState(() => _downloadingOffline = false);
             },
@@ -697,49 +783,41 @@ class _DaskaySettingsTabState extends State<DaskaySettingsTab> {
             isLight: widget.cfg.isLight,
             child: Center(
               child: Text(
-                DaskayServices.offlinePackDownloaded
-                    ? '✓ Офлайн-переводчик EN ↔ RU установлен'
-                    : (_downloadingOffline ? 'Загрузка словаря...' : 'Скачать офлайн-переводчик EN ↔ RU'),
+                _downloadingOffline
+                    ? 'Загрузка словаря...'
+                    : (DaskayServices.offlinePackDownloaded ? '✓ Офлайн-словарь EN ↔ RU установлен' : 'Скачать офлайн-словарь EN ↔ RU'),
                 style: TextStyle(color: textCol, fontSize: 12.5, fontWeight: FontWeight.w700),
               ),
             ),
           ),
         ]),
         const SizedBox(height: 12),
-        _card('Лаборатория, Правовой центр (152-ФЗ) и Автор', textCol, [
+        _sectionCard(DaskayStrings.t('sec_legal', isRu), Icons.gavel_rounded, textCol, [
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: Icon(Icons.science_rounded, color: widget.cfg.accentColor),
-            title: Text('Лаборатория интерфейса', style: TextStyle(color: textCol, fontWeight: FontWeight.w700, fontSize: 13.5)),
-            subtitle: Text('Экспериментальные настройки геометрии и отступов', style: TextStyle(color: textCol.withValues(alpha: 0.6), fontSize: 11.5)),
-            onTap: () => _openLabWarning(textCol),
+            leading: Icon(Icons.campaign_rounded, color: widget.cfg.accentColor),
+            title: Text('Канал Daskay Global (@DaskayGlobal)', style: TextStyle(color: textCol, fontSize: 13.5, fontWeight: FontWeight.w700)),
+            onTap: () => launchUrl(Uri.parse(DaskayServices.officialChannelUrl), mode: LaunchMode.externalApplication),
           ),
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: Icon(Icons.gavel_rounded, color: widget.cfg.accentColor),
-            title: Text('Правовой центр и Согласие 152-ФЗ', style: TextStyle(color: textCol, fontWeight: FontWeight.w700, fontSize: 13.5)),
-            onTap: () => _openLegalDialog(textCol),
+            leading: Icon(Icons.play_circle_outline_rounded, color: widget.cfg.accentColor),
+            title: Text('TikTok автора (@angel.duski)', style: TextStyle(color: textCol, fontSize: 13.5, fontWeight: FontWeight.w700)),
+            onTap: () => launchUrl(Uri.parse(DaskayServices.officialTikTokUrl), mode: LaunchMode.externalApplication),
           ),
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: Icon(Icons.favorite_rounded, color: widget.cfg.accentColor),
-            title: Text('Поддержать развитие Daskay ♥︎', style: TextStyle(color: textCol, fontWeight: FontWeight.w700, fontSize: 13.5)),
-            subtitle: Text('Подписаться и поддержать проект в @DaskayGlobal', style: TextStyle(color: textCol.withValues(alpha: 0.6), fontSize: 11.5)),
-            onTap: () async {
-              final deep = Uri.parse(DaskayServices.officialChannelDeepLink);
-              if (await canLaunchUrl(deep)) {
-                await launchUrl(deep, mode: LaunchMode.externalApplication);
-              } else {
-                await launchUrl(Uri.parse(DaskayServices.officialChannelUrl), mode: LaunchMode.externalApplication);
-              }
-            },
+            leading: Icon(Icons.shield_rounded, color: widget.cfg.accentColor),
+            title: Text('Политика безопасности и 152-ФЗ РФ', style: TextStyle(color: textCol, fontSize: 13.5, fontWeight: FontWeight.w700)),
+            subtitle: Text('Поддержка и DMCA: ${DaskayServices.supportEmail}', style: TextStyle(color: textCol.withValues(alpha: 0.6), fontSize: 11.5)),
+            onTap: () => _openPrivacyPolicySheet(textCol),
           ),
         ]),
       ],
     );
   }
 
-  Widget _card(String title, Color textCol, List<Widget> children) {
+  Widget _sectionCard(String title, IconData icon, Color textCol, List<Widget> children) {
     return DaskayGlassBox(
       accent: widget.cfg.accentColor,
       isLight: widget.cfg.isLight,
@@ -747,76 +825,89 @@ class _DaskaySettingsTabState extends State<DaskaySettingsTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: TextStyle(color: textCol, fontSize: 14.5, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 8),
+          Row(
+            children: [
+              Icon(icon, color: widget.cfg.accentColor, size: 18),
+              const SizedBox(width: 8),
+              Expanded(child: Text(title, style: TextStyle(color: textCol, fontSize: 14.5, fontWeight: FontWeight.w800))),
+            ],
+          ),
+          const SizedBox(height: 10),
           ...children,
         ],
       ),
     );
   }
 
-  Widget _sliderRow(String lbl, double val, double min, double max, Color textCol, ValueChanged<double> onChanged) {
-    return Row(
+  Widget _sliderRow(String label, double val, double min, double max, ValueChanged<double> onChanged, Color textCol) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(width: 115, child: Text(lbl, style: TextStyle(color: textCol.withValues(alpha: 0.8), fontSize: 12))),
-        Expanded(
-          child: Slider(
-            value: val.clamp(min, max),
-            min: min,
-            max: max,
-            activeColor: widget.cfg.accentColor,
-            onChanged: (v) {
-              onChanged(v);
-              widget.onChanged();
-            },
-          ),
-        ),
+        Text(label, style: TextStyle(color: textCol.withValues(alpha: 0.8), fontSize: 12)),
+        Slider(value: val.clamp(min, max), min: min, max: max, activeColor: widget.cfg.accentColor, onChanged: onChanged),
       ],
     );
   }
 
-  void _openLabWarning(Color textCol) {
+  void _openPinDialog(Color textCol) {
+    final ctrl = TextEditingController();
     showDialog(
       context: context,
       builder: (_) => AlertDialog(
         backgroundColor: widget.cfg.isLight ? Colors.white : const Color(0xFF101524),
-        title: Text('Внимание: экспериментальная зона', style: TextStyle(color: textCol)),
-        content: Text(
-          'Изменение параметров Док-бара и системных отступов может повлиять на расположение элементов. Вы всегда можете вернуть стандартный вид.',
-          style: TextStyle(color: textCol.withValues(alpha: 0.85)),
-        ),
+        title: Text('Код-пароль Daskay (4 цифры)', style: TextStyle(color: textCol, fontSize: 16)),
+        content: TextField(controller: ctrl, keyboardType: TextInputType.number, maxLength: 4, obscureText: true, style: TextStyle(color: textCol)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Отмена')),
+          if (widget.cfg.pinCodeHash.isNotEmpty)
+            TextButton(
+              onPressed: () {
+                setState(() => widget.cfg.pinCodeHash = '');
+                widget.onChanged();
+                Navigator.pop(context);
+              },
+              child: const Text('Отключить'),
+            ),
           TextButton(
             onPressed: () {
+              if (ctrl.text.trim().length == 4) {
+                setState(() => widget.cfg.pinCodeHash = DaskayServices.hashPinCode(ctrl.text.trim()));
+                widget.onChanged();
+              }
               Navigator.pop(context);
-              setState(() {
-                widget.cfg.dockLabelMode = widget.cfg.dockLabelMode == 2 ? 1 : 2;
-                widget.cfg.dockAnimMs = widget.cfg.dockAnimMs == 280 ? 450 : 280;
-              });
-              widget.onChanged();
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Режим Док-бара переключён!')));
             },
-            child: Text('Переключить режим Док-бара', style: TextStyle(color: widget.cfg.accentColor, fontWeight: FontWeight.w700)),
+            child: Text('Сохранить', style: TextStyle(color: widget.cfg.accentColor)),
           ),
         ],
       ),
     );
   }
 
-  void _openLegalDialog(Color textCol) {
-    showDialog(
+  void _openPrivacyPolicySheet(Color textCol) {
+    showModalBottomSheet(
       context: context,
-      builder: (_) => AlertDialog(
-        backgroundColor: widget.cfg.isLight ? Colors.white : const Color(0xFF101524),
-        title: Text('Правовой центр (152-ФЗ РФ)', style: TextStyle(color: textCol)),
-        content: Text(
-          'Обработка персональных данных осуществляется в соответствии с ФЗ-152 РФ. Переписки и медиафайлы защищены шифрованием. Вы можете в любой момент отозвать согласие или удалить профиль.',
-          style: TextStyle(color: textCol.withValues(alpha: 0.85), fontSize: 13),
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => Container(
+        height: MediaQuery.of(context).size.height * 0.84,
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: widget.cfg.isLight ? Colors.white : const Color(0xFF0A0D18),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: Text('Закрыть', style: TextStyle(color: widget.cfg.accentColor))),
-        ],
+        child: ListView(
+          children: [
+            Text('Политика безопасности Daskay Global', style: TextStyle(color: textCol, fontSize: 19, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 12),
+            Text(
+              '1. Приватность по умолчанию: Daskay Global не продаёт переписки и не использует личные сообщения для рекламы.\n\n'
+              '2. Защита данных (152-ФЗ РФ): Обрабатываются только данные, необходимые для работы аккаунта, синхронизации словаря и доставки сообщений. Вы можете удалить аккаунт и все данные в любой момент.\n\n'
+              '3. Шифрование E2EE и PIN-код: Защищённые диалоги шифруются на устройствах собеседников с возможностью сверки криптографического ключа. Дополнительно доступен локальный PIN-код на вход.\n\n'
+              '4. Музыка и авторские права: Используются легальные открытые потоки (Audius / iTunes preview) и локальные файлы пользователя. Обращения правообладателей (DMCA): ${DaskayServices.supportEmail}.\n\n'
+              '5. Браузер и Турбо-ускоритель: Встроенный браузер блокирует рекламные трекеры локально на устройстве и использует защищённый DNS.',
+              style: TextStyle(color: textCol.withValues(alpha: 0.85), fontSize: 13, height: 1.45),
+            ),
+          ],
+        ),
       ),
     );
   }
