@@ -88,7 +88,6 @@ class _DaskayLivingWallpaperState extends State<DaskayLivingWallpaper> with Sing
     );
   }
 }
-
 class _WallpaperPainter extends CustomPainter {
   final double t;
   final int style;
@@ -122,7 +121,6 @@ class _WallpaperPainter extends CustomPainter {
     }
 
     if (style == 11) {
-      // 11. Чёрная дыра (Аккреционный диск)
       final c = Offset(size.width * 0.5, size.height * 0.42);
       for (int i = 0; i < 60; i++) {
         final ang = (i / 60) * 2 * pi + t * 2 * pi * (1 + (i % 3) * 0.3);
@@ -136,7 +134,6 @@ class _WallpaperPainter extends CustomPainter {
     }
 
     if (style == 12) {
-      // 12. Жидкая ртуть
       for (int i = 0; i < 6; i++) {
         final cx = size.width * (0.2 + 0.6 * sin(t * 2 * pi + i * 1.1).abs());
         final cy = size.height * (0.18 + 0.65 * cos(t * 2 * pi * 0.7 + i * 1.5).abs());
@@ -154,7 +151,6 @@ class _WallpaperPainter extends CustomPainter {
     }
 
     if (style == 13) {
-      // 13. Нейросеть (Созвездия)
       final rnd = Random(42);
       final pts = List.generate(18, (i) {
         final bx = rnd.nextDouble() * size.width;
@@ -220,6 +216,7 @@ class _WallpaperPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _WallpaperPainter old) => old.t != t || old.style != style || old.accent != accent;
 }
+
 class DaskayBouncyTap extends StatefulWidget {
   final Widget child;
   final VoidCallback? onTap;
@@ -568,6 +565,7 @@ class _DaskayQuantumBrowserState extends State<DaskayQuantumBrowser> {
   }
 }
 
+
 class Daskay3DMapSheet extends StatefulWidget {
   final Color accent;
   final bool isLight;
@@ -693,7 +691,7 @@ class DaskayAuthGateway extends StatefulWidget {
 }
 
 class _DaskayAuthGatewayState extends State<DaskayAuthGateway> {
-  int _step = 0; // 0 = Выбор способа, 1 = Ввод телефона, 2 = Код, 3 = Настройка профиля
+  int _step = 0;
   String _contactInfo = '';
   String _countryCode = '+7';
   String _generatedOtp = '';
@@ -826,27 +824,7 @@ class _DaskayAuthGatewayState extends State<DaskayAuthGateway> {
       children: [
         IconButton(padding: EdgeInsets.zero, icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 18), onPressed: () => setState(() => _step = 0)),
         Text('Ваш номер телефона', style: TextStyle(color: widget.accent, fontSize: 19, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 6),
-        const Text('Выберите код страны и введите номер для получения кода Daskay ID', style: TextStyle(color: Colors.white70, fontSize: 12.5)),
-        const SizedBox(height: 16),
-        Row(
-          children: [
-            DropdownButton<String>(
-              value: _countryCode,
-  Widget _buildStepPhone() {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        IconButton(
-          padding: EdgeInsets.zero,
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 18),
-          onPressed: () => setState(() => _step = 0),
-        ),
-        Text('Ваш номер телефона', style: TextStyle(color: widget.accent, fontSize: 19, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 6),
-        const Text('Выберите код страны и введите номер для получения кода Daskay ID', style: TextStyle(color: Colors.white70, fontSize: 12.5)),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
         Row(
           children: [
             DropdownButton<String>(
@@ -872,7 +850,7 @@ class _DaskayAuthGatewayState extends State<DaskayAuthGateway> {
             ),
           ],
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 18),
         SizedBox(
           width: double.infinity,
           child: DaskayGlassButton(
@@ -892,15 +870,10 @@ class _DaskayAuthGatewayState extends State<DaskayAuthGateway> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        IconButton(
-          padding: EdgeInsets.zero,
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 18),
-          onPressed: () => setState(() => _step = 1),
-        ),
+        IconButton(padding: EdgeInsets.zero, icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 18), onPressed: () => setState(() => _step = 1)),
         Text('Код подтверждения', style: TextStyle(color: widget.accent, fontSize: 19, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 6),
-        Text('Отправлено на $_contactInfo\nТестовый код Daskay ID: $_generatedOtp', style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
-        const SizedBox(height: 16),
+        Text('Код Daskay ID: $_generatedOtp', style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
+        const SizedBox(height: 14),
         TextField(
           controller: _codeCtrl,
           keyboardType: TextInputType.number,
@@ -909,7 +882,7 @@ class _DaskayAuthGatewayState extends State<DaskayAuthGateway> {
           style: const TextStyle(color: Colors.white, fontSize: 22, letterSpacing: 8, fontWeight: FontWeight.w900),
           decoration: const InputDecoration(hintText: '•••••', counterText: ''),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 16),
         SizedBox(
           width: double.infinity,
           child: DaskayGlassButton(
@@ -931,31 +904,26 @@ class _DaskayAuthGatewayState extends State<DaskayAuthGateway> {
       children: [
         Text('Настройка профиля', style: TextStyle(color: widget.accent, fontSize: 18, fontWeight: FontWeight.w800)),
         Text(_contactInfo, style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 12)),
-        const SizedBox(height: 14),
-        TextField(controller: _nameCtrl, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: 'Ваше имя')),
-        const SizedBox(height: 8),
-        TextField(controller: _tagCtrl, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: '@username')),
-        const SizedBox(height: 8),
-        TextField(controller: _passCtrl, obscureText: true, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: 'Облачный пароль (по желанию)')),
         const SizedBox(height: 12),
+        TextField(controller: _nameCtrl, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: 'Ваше имя')),
+        TextField(controller: _tagCtrl, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: '@username')),
+        TextField(controller: _passCtrl, obscureText: true, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: 'Облачный пароль (по желанию)')),
+        const SizedBox(height: 10),
         CheckboxListTile(
           value: _accepted152Fz,
           onChanged: (v) => setState(() => _accepted152Fz = v ?? false),
           activeColor: widget.accent,
           contentPadding: EdgeInsets.zero,
           controlAffinity: ListTileControlAffinity.leading,
-          title: const Text(
-            'Я принимаю Политику безопасности и даю согласие на обработку персональных данных (152-ФЗ РФ)',
-            style: TextStyle(color: Colors.white70, fontSize: 11.5),
-          ),
+          title: const Text('Я принимаю Политику безопасности и даю согласие на обработку данных (152-ФЗ РФ)', style: TextStyle(color: Colors.white70, fontSize: 11.5)),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         SizedBox(
           width: double.infinity,
           child: DaskayGlassButton(
             onTap: () {
               if (!_accepted152Fz) {
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Отметьте согласие на обработку данных (152-ФЗ)')));
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Отметьте согласие (152-ФЗ)')));
                 return;
               }
               final n = _nameCtrl.text.trim().isEmpty ? 'User' : _nameCtrl.text.trim();
@@ -974,3 +942,4 @@ class _DaskayAuthGatewayState extends State<DaskayAuthGateway> {
     );
   }
 }
+
