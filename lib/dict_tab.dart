@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'models.dart';
 import 'stickers_rewards.dart';
 
@@ -32,7 +33,7 @@ class DaskayDictionaryBookTab extends StatefulWidget {
 class _DaskayDictionaryBookTabState extends State<DaskayDictionaryBookTab> {
   bool _bookOpened = false;
   int _pageIndex = 0;
-  int _trainMode = 0; // 0 = Страницы, 1 = Карточки, 2 = Спринт-тест, 3 = Собери фразу
+  int _trainMode = 0; // 0 = Страницы, 1 = Карточки, 2 = Тест
   int _cardIdx = 0;
   bool _cardFlipped = false;
   int _quizIdx = 0;
@@ -61,12 +62,17 @@ class _DaskayDictionaryBookTabState extends State<DaskayDictionaryBookTab> {
   @override
   Widget build(BuildContext context) {
     final textCol = widget.isLight ? const Color(0xFF0F172A) : Colors.white;
+    final topPad = MediaQuery.of(context).padding.top + 74;
+
     if (!_bookOpened) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(28, 100, 28, 120),
+          padding: EdgeInsets.fromLTRB(28, topPad, 28, 125),
           child: GestureDetector(
-            onTap: () => setState(() => _bookOpened = true),
+            onTap: () {
+              HapticFeedback.mediumImpact();
+              setState(() => _bookOpened = true);
+            },
             child: DaskayGlassBox(
               accent: widget.accent,
               isLight: widget.isLight,
@@ -74,7 +80,7 @@ class _DaskayDictionaryBookTabState extends State<DaskayDictionaryBookTab> {
               glow: true,
               padding: const EdgeInsets.all(24),
               child: AspectRatio(
-                aspectRatio: 0.72,
+                aspectRatio: 0.74,
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -113,12 +119,13 @@ class _DaskayDictionaryBookTabState extends State<DaskayDictionaryBookTab> {
     }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 104, 16, 125),
+      padding: EdgeInsets.fromLTRB(16, topPad, 16, 130),
       child: Column(
         children: [
           Row(
             children: [
               IconButton(
+                visualDensity: VisualDensity.compact,
                 icon: Icon(Icons.menu_book_rounded, color: widget.accent),
                 onPressed: () => setState(() => _bookOpened = false),
               ),
@@ -136,14 +143,25 @@ class _DaskayDictionaryBookTabState extends State<DaskayDictionaryBookTab> {
                   ),
                 ),
               ),
-              Text('+$_xpEarned XP', style: TextStyle(color: widget.accent, fontWeight: FontWeight.w800, fontSize: 12.5)),
+              const SizedBox(width: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: widget.accent.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text('+$_xpEarned XP', style: TextStyle(color: widget.accent, fontWeight: FontWeight.w800, fontSize: 12)),
+              ),
             ],
           ),
           const SizedBox(height: 10),
           Expanded(
-            child: _trainMode == 0
-                ? _buildPagesView(textCol)
-                : (_trainMode == 1 ? _buildFlashcardsView(textCol) : _buildQuizView(textCol)),
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 280),
+              child: _trainMode == 0
+                  ? _buildPagesView(textCol)
+                  : (_trainMode == 1 ? _buildFlashcardsView(textCol) : _buildQuizView(textCol)),
+            ),
           ),
         ],
       ),
@@ -152,9 +170,12 @@ class _DaskayDictionaryBookTabState extends State<DaskayDictionaryBookTab> {
   Widget _modePill(String label, int idx, Color textCol) {
     final sel = _trainMode == idx;
     return GestureDetector(
-      onTap: () => setState(() => _trainMode = idx),
+      onTap: () {
+        HapticFeedback.selectionClick();
+        setState(() => _trainMode = idx);
+      },
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
         decoration: BoxDecoration(
           color: sel ? widget.accent.withValues(alpha: 0.25) : textCol.withValues(alpha: 0.06),
           borderRadius: BorderRadius.circular(14),
@@ -173,66 +194,77 @@ class _DaskayDictionaryBookTabState extends State<DaskayDictionaryBookTab> {
     final pageItems = entries.skip(safePage * perPage).take(perPage).toList();
 
     return Column(
+      key: const ValueKey('mode_pages'),
       children: [
         Expanded(
           child: GestureDetector(
             onHorizontalDragEnd: (d) {
               if ((d.primaryVelocity ?? 0) < -180 && safePage < totalPages - 1) {
+                HapticFeedback.lightImpact();
                 setState(() => _pageIndex = safePage + 1);
               } else if ((d.primaryVelocity ?? 0) > 180 && safePage > 0) {
+                HapticFeedback.lightImpact();
                 setState(() => _pageIndex = safePage - 1);
               }
             },
-            child: DaskayGlassBox(
-              accent: widget.accent,
-              isLight: widget.isLight,
-              useRealBlur: false,
-              child: ListView(
-                padding: EdgeInsets.zero,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('Страница ${safePage + 1} из $totalPages', style: TextStyle(color: textCol.withValues(alpha: 0.6), fontSize: 12)),
-                      TextButton.icon(
-                        onPressed: () => _openAddWordDialog(textCol),
-                        icon: Icon(Icons.add, size: 16, color: widget.accent),
-                        label: Text('Добавить', style: TextStyle(color: widget.accent, fontSize: 12)),
-                      ),
-                    ],
-                  ),
-                  for (final item in pageItems)
-                    Container(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: textCol.withValues(alpha: 0.05),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(item.$1, style: TextStyle(color: textCol, fontWeight: FontWeight.w700, fontSize: 14)),
-                                Text(item.$2, style: TextStyle(color: widget.accent, fontSize: 12.5)),
-                              ],
-                            ),
-                          ),
-                          IconButton(
-                            icon: Icon(Icons.volume_up_rounded, color: textCol, size: 20),
-                            onPressed: () => widget.onSpeak(item.$1),
-                          ),
-                          if (item.$3 != null)
-                            IconButton(
-                              icon: Icon(Icons.delete_outline_rounded, color: textCol.withValues(alpha: 0.5), size: 19),
-                              onPressed: () => widget.onRemoveWord(item.$3!),
-                            ),
-                        ],
-                      ),
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 320),
+              transitionBuilder: (child, anim) => FadeTransition(
+                opacity: anim,
+                child: ScaleTransition(scale: Tween<double>(begin: 0.96, end: 1.0).animate(anim), child: child),
+              ),
+              child: DaskayGlassBox(
+                key: ValueKey('page_$safePage'),
+                accent: widget.accent,
+                isLight: widget.isLight,
+                useRealBlur: false,
+                child: ListView(
+                  padding: EdgeInsets.zero,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('Страница ${safePage + 1} из $totalPages', style: TextStyle(color: textCol.withValues(alpha: 0.6), fontSize: 12)),
+                        TextButton.icon(
+                          onPressed: () => _openAddWordDialog(textCol),
+                          icon: Icon(Icons.add, size: 16, color: widget.accent),
+                          label: Text('Добавить', style: TextStyle(color: widget.accent, fontSize: 12)),
+                        ),
+                      ],
                     ),
-                ],
+                    for (final item in pageItems)
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: textCol.withValues(alpha: 0.05),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(item.$1, style: TextStyle(color: textCol, fontWeight: FontWeight.w700, fontSize: 14)),
+                                  Text(item.$2, style: TextStyle(color: widget.accent, fontSize: 12.5)),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              icon: Icon(Icons.volume_up_rounded, color: textCol, size: 20),
+                              onPressed: () => widget.onSpeak(item.$1),
+                            ),
+                            if (item.$3 != null)
+                              IconButton(
+                                icon: Icon(Icons.delete_outline_rounded, color: textCol.withValues(alpha: 0.5), size: 19),
+                                onPressed: () => widget.onRemoveWord(item.$3!),
+                              ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -272,24 +304,33 @@ class _DaskayDictionaryBookTabState extends State<DaskayDictionaryBookTab> {
     final entries = _allEntries;
     final item = entries[_cardIdx % entries.length];
     return Column(
+      key: const ValueKey('mode_cards'),
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         GestureDetector(
-          onTap: () => setState(() => _cardFlipped = !_cardFlipped),
-          child: DaskayGlassBox(
-            accent: widget.accent,
-            isLight: widget.isLight,
-            padding: const EdgeInsets.all(28),
-            child: SizedBox(
-              width: double.infinity,
-              height: 180,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(_cardFlipped ? 'ПЕРЕВОД' : 'ФРАЗА (нажми, чтобы перевернуть)', style: TextStyle(color: textCol.withValues(alpha: 0.55), fontSize: 11)),
-                  const SizedBox(height: 14),
-                  Text(_cardFlipped ? item.$2 : item.$1, textAlign: TextAlign.center, style: TextStyle(color: textCol, fontSize: 20, fontWeight: FontWeight.w800)),
-                ],
+          onTap: () {
+            HapticFeedback.lightImpact();
+            setState(() => _cardFlipped = !_cardFlipped);
+          },
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 280),
+            transitionBuilder: (child, anim) => ScaleTransition(scale: anim, child: FadeTransition(opacity: anim, child: child)),
+            child: DaskayGlassBox(
+              key: ValueKey('card_${_cardIdx}_$_cardFlipped'),
+              accent: widget.accent,
+              isLight: widget.isLight,
+              padding: const EdgeInsets.all(28),
+              child: SizedBox(
+                width: double.infinity,
+                height: 180,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(_cardFlipped ? 'ПЕРЕВОД' : 'ФРАЗА (нажми, чтобы перевернуть)', style: TextStyle(color: textCol.withValues(alpha: 0.55), fontSize: 11)),
+                    const SizedBox(height: 14),
+                    Text(_cardFlipped ? item.$2 : item.$1, textAlign: TextAlign.center, style: TextStyle(color: textCol, fontSize: 20, fontWeight: FontWeight.w800)),
+                  ],
+                ),
               ),
             ),
           ),
@@ -339,6 +380,7 @@ class _DaskayDictionaryBookTabState extends State<DaskayDictionaryBookTab> {
     final shuffled = options.toList()..sort();
 
     return Column(
+      key: const ValueKey('mode_quiz'),
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Text('Выбери точный перевод:', style: TextStyle(color: textCol.withValues(alpha: 0.65), fontSize: 12.5)),
@@ -403,3 +445,4 @@ class _DaskayDictionaryBookTabState extends State<DaskayDictionaryBookTab> {
     );
   }
 }
+
