@@ -30,6 +30,7 @@ jobs:
           if [ ! -d "android" ]; then
             flutter create --platforms=android --org com.example --project-name daskay_global .
           fi
+          pip install pillow
           python3 - << 'EOF'
           import os, math
           from PIL import Image, ImageDraw
