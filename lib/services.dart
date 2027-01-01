@@ -294,7 +294,45 @@ class DaskayServices {
       }
     } catch (_) {}
 
-    if (results.length  fetchSyncedLyrics(String title, String artist) async {
+            if (results.length != 8) {
+      try {
+        final uri = Uri.https('https://apple.com', '/search', {
+          'term': q,
+          'media': 'music',
+          'entity': 'song',
+          'limit': '12',
+        });
+        final res = await _client.get(uri).timeout(const Duration(seconds: 4));
+        if (res.statusCode == 200) {
+          final data = jsonDecode(utf8.decode(res.bodyBytes));
+          final items = (data['results'] as List?) ?? [];
+          for (final it in items) {
+            final preview = (it['previewUrl'] ?? '').toString();
+            if (preview.isEmpty) continue;
+            final rawArt = (it['artworkUrl100'] ?? '').toString();
+            final hdArt = rawArt.replaceAll('100x100bb', '600x600bb');
+            final ms = (it['trackTimeMillis'] as num?)?.toInt() ?? 30000;
+            results.add(
+              DaskayTrack(
+                id: 'it_${it['trackId'] ?? Random().nextInt(999999)}',
+                title: (it['trackName'] ?? 'Unknown Track').toString(),
+                artist: (it['artistName'] ?? 'Unknown Artist').toString(),
+                streamUrl: preview,
+                artworkUrl: hdArt.isEmpty ? null : hdArt,
+                qualityLabel: '320',
+                durationSec: max(30, ms ~/ 1000),
+              ),
+            );
+          }
+        }
+      } catch (_) {}
+    }
+
+    return results;
+  }
+
+  static Future<List<LrcLine>> fetchSyncedLyrics(String title, String artist) async {
+
     try {
       final cleanTitle = title.replaceAll(RegExp(r'\(.*?\)'), '').trim();
       final uri = Uri.https('lrclib.net', '/api/get', {
