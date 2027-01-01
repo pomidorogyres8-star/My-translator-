@@ -25,14 +25,26 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Configure Android Project & Icons
+      - name: Configure Android Project, Fix Dart & Icons
         run: |
           rm -rf android
           flutter create --platforms=android --org com.example --project-name daskay_global .
           pip install pillow
           cat << 'EOF' > setup_android.py
-          import os, math, re
+          import os, math, re, glob
           from PIL import Image, ImageDraw
+
+          for dart_file in glob.glob("lib/*.dart"):
+              txt = open(dart_file).read()
+              txt = re.sub(r'\.withValues\(\s*alpha:\s*([^)]+)\)', r'.withOpacity(\1)', txt)
+              if dart_file.endswith("stickers_rewards.dart"):
+                  parts = txt.split("class DaskayRewardsTimelineTab extends StatelessWidget {")
+                  if len(parts) > 2:
+                      txt = parts[0] + "class DaskayRewardsTimelineTab extends StatelessWidget {" + parts[-1]
+                  idx = txt.find("class DaskayRewardsTimelineTab extends StatelessWidget {")
+                  if idx != -1 and "const DaskayRewardsTimelineTab({" not in txt[idx:]:
+                      txt = txt[:idx]
+              open(dart_file, "w").write(txt)
 
           wp_path = "android/gradle/wrapper/gradle-wrapper.properties"
           if os.path.exists(wp_path):
