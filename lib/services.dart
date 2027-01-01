@@ -59,7 +59,6 @@ class DaskayServices {
     final key = '$tone::${text.trim()}';
     return _transCache[key];
   }
-
   static Future<String> translateGoogle(
     String text,
     String sl,
@@ -259,12 +258,7 @@ class DaskayServices {
     return 'Готово! Я рядом в Daskay AI: могу перевести фразу с нужным тоном, распознать текст с фото, придумать ответ собеседнику или подсказать любую настройку.';
   }
 
-  static Future<List<DaskayTrack>> searchMusicFast(String query) async {
-    final q = query.trim();
-    if (q.isEmpty) return [];
-    final List<DaskayTrack> results = [];
 
-    try {
   static Future<List<DaskayTrack>> searchMusicFast(String query) async {
     final q = query.trim();
     if (q.isEmpty) return [];
@@ -300,43 +294,7 @@ class DaskayServices {
       }
     } catch (_) {}
 
-    if (results.length < 8) {
-      try {
-        final uri = Uri.https('https://apple.com', '/search', {
-          'term': q,
-          'media': 'music',
-          'entity': 'song',
-          'limit': '12',
-        });
-        final res = await _client.get(uri).timeout(const Duration(seconds: 4));
-        if (res.statusCode == 200) {
-          final data = jsonDecode(utf8.decode(res.bodyBytes));
-          final items = (data['results'] as List?) ?? [];
-          for (final it in items) {
-            final preview = (it['previewUrl'] ?? '').toString();
-            if (preview.isEmpty) continue;
-            final rawArt = (it['artworkUrl100'] ?? '').toString();
-            final hdArt = rawArt.replaceAll('100x100bb', '600x600bb');
-            final ms = (it['trackTimeMillis'] as num?)?.toInt() ?? 30000;
-            results.add(
-              DaskayTrack(
-                id: 'it_${it['trackId'] ?? Random().nextInt(999999)}',
-                title: (it['trackName'] ?? 'Unknown Track').toString(),
-                artist: (it['artistName'] ?? 'Unknown Artist').toString(),
-                streamUrl: preview,
-                artworkUrl: hdArt.isEmpty ? null : hdArt,
-                qualityLabel: '320',
-                durationSec: max(30, ms ~/ 1000),
-              ),
-            );
-          }
-        }
-      } catch (_) {}
-    }
-
-    return results;
-  }
-  static Future<List<LrcLine>> fetchSyncedLyrics(String title, String artist) async {
+    if (results.length  fetchSyncedLyrics(String title, String artist) async {
     try {
       final cleanTitle = title.replaceAll(RegExp(r'\(.*?\)'), '').trim();
       final uri = Uri.https('lrclib.net', '/api/get', {
@@ -347,16 +305,11 @@ class DaskayServices {
       if (res.statusCode == 200) {
         final data = jsonDecode(utf8.decode(res.bodyBytes));
         final synced = (data['syncedLyrics'] ?? '').toString();
-        if (synced.isNotEmpty) {
-          return parseLrc(synced);
-        }
+        if (synced.isNotEmpty) return parseLrc(synced);
         final plain = (data['plainLyrics'] ?? '').toString();
         if (plain.isNotEmpty) {
           final lines = plain.split('\n').where((l) => l.trim().isNotEmpty).toList();
-          return List.generate(
-            lines.length,
-            (i) => LrcLine(time: Duration(seconds: i * 4), orig: lines[i].trim()),
-          );
+          return List.generate(lines.length, (i) => LrcLine(time: Duration(seconds: i * 4), orig: lines[i].trim()));
         }
       }
     } catch (_) {}
@@ -378,10 +331,7 @@ class DaskayServices {
         final min = int.tryParse(m.group(1) ?? '0') ?? 0;
         final sec = double.tryParse(m.group(2) ?? '0') ?? 0.0;
         final text = (m.group(3) ?? '').trim();
-        out.add(LrcLine(
-          time: Duration(milliseconds: (min * 60000 + sec * 1000).round()),
-          orig: text,
-        ));
+        out.add(LrcLine(time: Duration(milliseconds: (min * 60000 + sec * 1000).round()), orig: text));
       }
     }
     return out;
@@ -391,19 +341,10 @@ class DaskayServices {
     final d = desire.toLowerCase();
     final dev = deviceName.toLowerCase();
     final isBuds = dev.contains('buds') || dev.contains('pods') || dev.contains('freebuds');
-    List<double> base = isBuds
-        ? [2.0, 1.5, 0.5, -0.5, 0.0, 1.0, 1.5, 2.0, 2.5, 1.5]
-        : [1.0, 1.0, 0.5, 0.0, 0.0, 0.5, 1.0, 1.5, 1.5, 1.0];
-
-    if (d.contains('бас') || d.contains('bass') || d.contains('драйв') || d.contains('кач')) {
-      base = [5.5, 4.5, 3.0, 1.0, -0.5, 0.0, 1.0, 2.0, 2.5, 1.5];
-    } else if (d.contains('вокал') || d.contains('слов') || d.contains('голос')) {
-      base = [-1.5, -1.0, 0.0, 1.5, 3.0, 4.0, 3.5, 2.0, 1.0, 0.5];
-    } else if (d.contains('ноч') || d.contains('чилл') || d.contains('мягк')) {
-      base = [3.0, 2.5, 1.5, 0.5, 0.0, -0.5, -1.0, -1.5, -2.0, -2.5];
-    } else if (d.contains('сцен') || d.contains('объ') || d.contains('звонк')) {
-      base = [2.5, 1.5, 0.0, -1.0, 0.5, 1.5, 2.5, 4.0, 4.5, 3.5];
-    }
+    List<double> base = isBuds ? [2.0, 1.5, 0.5, -0.5, 0.0, 1.0, 1.5, 2.0, 2.5, 1.5] : [1.0, 1.0, 0.5, 0.0, 0.0, 0.5, 1.0, 1.5, 1.5, 1.0];
+    if (d.contains('бас') || d.contains('bass')) base = [5.5, 4.5, 3.0, 1.0, -0.5, 0.0, 1.0, 2.0, 2.5, 1.5];
+    if (d.contains('вокал') || d.contains('слов')) base = [-1.5, -1.0, 0.0, 1.5, 3.0, 4.0, 3.5, 2.0, 1.0, 0.5];
+    if (d.contains('ноч') || d.contains('чилл')) base = [3.0, 2.5, 1.5, 0.5, 0.0, -0.5, -1.0, -1.5, -2.0, -2.5];
     return base;
   }
 
@@ -415,71 +356,36 @@ class DaskayServices {
       ('daskay_night_3', 'Midnight Velvet • Deep Focus', 'Daskay Studio', 146.83, 174.61, 220.00),
       ('daskay_night_4', 'Aurora Drift • Crystal Horizon', 'Daskay Sound Engine', 164.81, 196.00, 246.94),
     ];
-
     final List<DaskayTrack> out = [];
     for (final s in specs) {
       final file = File('${dir.path}/${s.$1}.wav');
-      if (!await file.exists()) {
-        await _writeWarmChordWav(file, s.$4, s.$5, s.$6, seconds: 24);
-      }
-      out.add(
-        DaskayTrack(
-          id: s.$1,
-          title: s.$2,
-          artist: s.$3,
-          streamUrl: file.path,
-          isLocalFile: true,
-          qualityLabel: 'FLAC',
-          durationSec: 24,
-        ),
-      );
+      if (!await file.exists()) await _writeWarmChordWav(file, s.$4, s.$5, s.$6, seconds: 24);
+      out.add(DaskayTrack(id: s.$1, title: s.$2, artist: s.$3, streamUrl: file.path, isLocalFile: true, qualityLabel: 'FLAC', durationSec: 24));
     }
     return out;
   }
 
-  static Future<void> _writeWarmChordWav(
-    File file,
-    double f1,
-    double f2,
-    double f3, {
-    int seconds = 24,
-  }) async {
+  static Future<void> _writeWarmChordWav(File file, double f1, double f2, double f3, {int seconds = 24}) async {
     const sampleRate = 22050;
     final numSamples = sampleRate * seconds;
     final dataSize = numSamples * 2;
     final bytes = BytesBuilder();
-
     void writeStr(String s) => bytes.add(ascii.encode(s));
     void write32(int v) => bytes.add(Uint8List(4)..buffer.asByteData().setUint32(0, v, Endian.little));
     void write16(int v) => bytes.add(Uint8List(2)..buffer.asByteData().setUint16(0, v, Endian.little));
-
-    writeStr('RIFF');
-    write32(36 + dataSize);
-    writeStr('WAVE');
-    writeStr('fmt ');
-    write32(16);
-    write16(1);
-    write16(1);
-    write32(sampleRate);
-    write32(sampleRate * 2);
-    write16(2);
-    write16(16);
-    writeStr('data');
-    write32(dataSize);
-
+    writeStr('RIFF'); write32(36 + dataSize); writeStr('WAVE'); writeStr('fmt ');
+    write32(16); write16(1); write16(1); write32(sampleRate); write32(sampleRate * 2); write16(2); write16(16);
+    writeStr('data'); write32(dataSize);
     final pcm = Int16List(numSamples);
     for (int i = 0; i < numSamples; i++) {
       final t = i / sampleRate;
       final lfo = 0.72 + 0.28 * sin(2 * pi * 0.18 * t);
       final fade = t < 1.2 ? (t / 1.2) : (t > seconds - 1.5 ? ((seconds - t) / 1.5).clamp(0.0, 1.0) : 1.0);
-      final sig = (sin(2 * pi * f1 * t) * 0.42 +
-              sin(2 * pi * f2 * t) * 0.33 +
-              sin(2 * pi * f3 * t) * 0.25) *
-          lfo *
-          fade;
+      final sig = (sin(2 * pi * f1 * t) * 0.42 + sin(2 * pi * f2 * t) * 0.33 + sin(2 * pi * f3 * t) * 0.25) * lfo * fade;
       pcm[i] = (sig * 12500).round().clamp(-32767, 32767);
     }
     bytes.add(pcm.buffer.asUint8List());
     await file.writeAsBytes(bytes.toBytes(), flush: true);
   }
 }
+
