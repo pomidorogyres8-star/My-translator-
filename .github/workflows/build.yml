@@ -27,9 +27,8 @@ jobs:
 
       - name: Configure Android Project & Icons
         run: |
-          if [ ! -d "android" ]; then
-            flutter create --platforms=android --org com.example --project-name daskay_global .
-          fi
+          rm -rf android
+          flutter create --platforms=android --org com.example --project-name daskay_global .
           pip install pillow
           cat << 'EOF' > setup_android.py
           import os, math, re
@@ -51,9 +50,8 @@ jobs:
           rg_path = "android/build.gradle"
           if os.path.exists(rg_path):
               rg = open(rg_path).read()
-              patch = '\nsubprojects {\n    afterEvaluate { p -> if (p.hasProperty("android")) { p.android { compileSdkVersion 36; defaultConfig { minSdkVersion 23; targetSdkVersion 35 } } } }\n}\n'
-              if "afterEvaluate" not in rg:
-                  open(rg_path, "w").write(rg + patch)
+              hook = 'gradle.beforeProject { p -> p.plugins.withId("com.android.library") { p.android { compileSdkVersion 36; defaultConfig { minSdkVersion 23; targetSdkVersion 35 } } } }\n'
+              open(rg_path, "w").write(hook + rg)
 
           ag_path = "android/app/build.gradle"
           if os.path.exists(ag_path):
@@ -118,6 +116,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Daskay-Global-v2.2-release
-                        patch = '\nsubprojects {\n    def cfg = { p -> if (p.hasProperty("android")) { p.android { compileSdkVersion 36; defaultConfig { minSdkVersion 23; targetSdkVersion 35 } } } }\n    if (it.state.executed) { cfg(it) } else { afterEvaluate(cfg) }\n}\n'
-
+          path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 14
