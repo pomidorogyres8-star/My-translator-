@@ -25,44 +25,57 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Ensure Android project & Configure Native Features
+      - name: Configure Android Project & Icons
         run: |
           if [ ! -d "android" ]; then
             flutter create --platforms=android --org com.example --project-name daskay_global .
           fi
           pip install pillow
           python3 - << 'EOF'
-          import os, math
+          import os, math, re
           from PIL import Image, ImageDraw
 
-          root_gradle = "android/build.gradle"
-          if os.path.exists(root_gradle):
-              with open(root_gradle, "r") as f:
-                  rg = f.read()
-              patch = """
-          subprojects {
-              ext.flutter = [
-                  compileSdkVersion: 36,
-                  minSdkVersion: 23,
-                  targetSdkVersion: 35,
-                  ndkVersion: "26.1.10909125"
-              ]
-          }
-          """
-              if "ext.flutter" not in rg:
-                  with open(root_gradle, "w") as f:
-                      f.write(rg + "\n" + patch)
+          wp_path = "android/gradle/wrapper/gradle-wrapper.properties"
+          if os.path.exists(wp_path):
+              wp = open(wp_path).read()
+              wp = re.sub(r'distributionUrl=.*', r'distributionUrl=https\\://services.gradle.org/distributions/gradle-8.7-all.zip', wp)
+              open(wp_path, "w").write(wp)
 
-          app_gradle = "android/app/build.gradle"
-          if os.path.exists(app_gradle):
-              with open(app_gradle, "r") as f:
-                  g = f.read()
-              g = g.replace("compileSdk = flutter.compileSdkVersion", "compileSdk = 36")
-              g = g.replace("compileSdkVersion flutter.compileSdkVersion", "compileSdkVersion 36")
-              g = g.replace("minSdk = flutter.minSdkVersion", "minSdk = 23")
-              g = g.replace("minSdkVersion flutter.minSdkVersion", "minSdkVersion 23")
-              with open(app_gradle, "w") as f:
-                  f.write(g)
+          sg_path = "android/settings.gradle"
+          if os.path.exists(sg_path):
+              sg = open(sg_path).read()
+              sg = re.sub(r'id\s+"com\.android\.application"\s+version\s+"[^"]+"', 'id "com.android.application" version "8.6.0"', sg)
+              sg = re.sub(r'id\s+"org\.jetbrains\.kotlin\.android"\s+version\s+"[^"]+"', 'id "org.jetbrains.kotlin.android" version "2.1.0"', sg)
+              open(sg_path, "w").write(sg)
+
+          rg_path = "android/build.gradle"
+          if os.path.exists(rg_path):
+              rg = open(rg_path).read()
+              hdr = 'allprojects {\n    ext.flutter = [compileSdkVersion: 36, minSdkVersion: 23, targetSdkVersion: 35, ndkVersion: "26.1.10909125"]\n}\n'
+              if "ext.flutter" not in rg:
+                  open(rg_path, "w").write(hdr + rg)
+
+          ag_path = "android/app/build.gradle"
+          if os.path.exists(ag_path):
+              g = open(ag_path).read()
+              g = g.replace("compileSdk = flutter.compileSdkVersion", "compileSdk = 36").replace("compileSdkVersion flutter.compileSdkVersion", "compileSdkVersion 36")
+              g = g.replace("minSdk = flutter.minSdkVersion", "minSdk = 23").replace("minSdkVersion flutter.minSdkVersion", "minSdkVersion 23")
+              g = g.replace("targetSdk = flutter.targetSdkVersion", "targetSdk = 35").replace("targetSdkVersion flutter.targetSdkVersion", "targetSdkVersion 35")
+              g = g.replace("JavaVersion.VERSION_1_8", "JavaVersion.VERSION_17")
+              if "multiDexEnabled" not in g:
+                  g = g.replace("defaultConfig {", "defaultConfig {\n        multiDexEnabled true")
+              open(ag_path, "w").write(g)
+          mf_path = "android/app/src/main/AndroidManifest.xml"
+          if os.path.exists(mf_path):
+              mf = open(mf_path).read()
+              perms = '<uses-permission android:name="android.permission.INTERNET"/><uses-permission android:name="android.permission.RECORD_AUDIO"/><uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/><uses-permission android:name="android.permission.BLUETOOTH"/><uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/><uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/><uses-permission android:name="android.permission.WAKE_LOCK"/><uses-permission android:name="com.android.launcher.permission.INSTALL_SHORTCUT"/><application'
+              if "FOREGROUND_SERVICE_MEDIA_PLAYBACK" not in mf:
+                  mf = mf.replace("<application", perms, 1)
+              mf = mf.replace('android:label="daskay_global"', 'android:label="Daskay"')
+              srv = '<service android:name="com.ryanheise.audioservice.AudioService" android:foregroundServiceType="mediaPlayback" android:exported="true"><intent-filter><action android:name="android.media.browse.MediaBrowserService"/></intent-filter></service><receiver android:name="com.ryanheise.audioservice.MediaButtonReceiver" android:exported="true"><intent-filter><action android:name="android.intent.action.MEDIA_BUTTON"/></intent-filter></receiver></application>'
+              if "AudioService" not in mf:
+                  mf = mf.replace("</application>", srv, 1)
+              open(mf_path, "w").write(mf)
 
           icons = {
               "ic_launcher": ((10, 9, 24), (196, 181, 253), (124, 232, 255)),
@@ -73,27 +86,20 @@ jobs:
           }
           sizes = {"mipmap-mdpi": 48, "mipmap-hdpi": 72, "mipmap-xhdpi": 96, "mipmap-xxhdpi": 144, "mipmap-xxxhdpi": 192}
           base = "android/app/src/main/res"
-
           for folder, sz in sizes.items():
               os.makedirs(f"{base}/{folder}", exist_ok=True)
               for name, (bg, c1, c2) in icons.items():
                   img = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
                   draw = ImageDraw.Draw(img)
-                  pad = int(sz * 0.04)
-                  r = int(sz * 0.24)
+                  pad, r = int(sz * 0.04), int(sz * 0.24)
                   draw.rounded_rectangle([pad, pad, sz - pad, sz - pad], radius=r, fill=bg + (255,), outline=c1 + (220,), width=max(1, sz // 42))
-                  cx, cy = sz / 2, sz / 2
-                  r1, r2 = sz * 0.30, sz * 0.11
-                  pts = []
-                  for i in range(8):
-                      rad = r1 if i % 2 == 0 else r2
-                      ang = i * math.pi / 4 - math.pi / 2
-                      pts.append((cx + math.cos(ang) * rad, cy + math.sin(ang) * rad))
+                  cx, cy, r1, r2 = sz / 2, sz / 2, sz * 0.30, sz * 0.11
+                  pts = [(cx + math.cos(i * math.pi / 4 - math.pi / 2) * (r1 if i % 2 == 0 else r2), cy + math.sin(i * math.pi / 4 - math.pi / 2) * (r1 if i % 2 == 0 else r2)) for i in range(8)]
                   draw.polygon(pts, fill=c1 + (245,), outline=c2 + (255,))
                   img.save(f"{base}/{folder}/{name}.png")
           EOF
 
-      - name: Print Debug Keystore SHA-1 for Google Sign-In
+      - name: Print Debug Keystore SHA-1
         run: |
           if [ -f ~/.android/debug.keystore ]; then
             keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android | grep SHA1 || true
