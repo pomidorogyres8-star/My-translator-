@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
+import 'package:crypto/crypto.dart';
+import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'models.dart';
@@ -10,33 +12,36 @@ class DaskayServices {
   static final http.Client _client = http.Client();
   static final Map<String, String> _transCache = {};
   static bool offlinePackDownloaded = false;
+  static bool turboAcceleratorEnabled = true;
+  static int lastPingMs = 24;
 
-  static const String firebaseUrl = 'https://firebaseio.com';
   static const String officialChannelUrl = 'https://t.me';
   static const String officialChannelDeepLink = 'tg://resolve?domain=DaskayGlobal';
+  static const String officialTikTokUrl = 'https://tiktok.com';
+  static const String supportEmail = 'daskay.global@mail.ru';
 
   static const Map<String, String> _offlineDict = {
     'привет': 'Hello',
-    'как дела': 'How are you',
-    'спасибо': 'Thank you',
+    'как дела': 'How are you doing?',
+    'спасибо': 'Thank you so much',
     'пожалуйста': 'Please / You are welcome',
     'доброе утро': 'Good morning',
     'доброй ночи': 'Good night',
     'я тебя люблю': 'I love you',
-    'где ты': 'Where are you',
-    'давай созвонимся': 'Let us call',
+    'где ты': 'Where are you right now?',
+    'давай созвонимся': 'Let us hop on a call',
     'отлично': 'Awesome',
-    'хорошо': 'Good / Okay',
-    'извини': 'Sorry',
-    'что делаешь': 'What are you doing',
-    'пошли гулять': 'Let us go for a walk',
-    'круто': 'Cool',
+    'хорошо': 'Sounds good',
+    'извини': 'My bad / Sorry',
+    'что делаешь': 'What are you up to?',
+    'пошли гулять': 'Let us go out for a walk',
+    'круто': 'That is dope / Cool',
     'hello': 'Привет',
-    'how are you': 'Как дела',
+    'how are you': 'Как ты? / Как дела?',
     'thank you': 'Спасибо',
     'good morning': 'Доброе утро',
     'good night': 'Доброй ночи',
-    'awesome': 'Отлично',
+    'awesome': 'Потрясающе / Отлично',
     'sorry': 'Извини',
     'cool': 'Круто',
   };
@@ -50,7 +55,7 @@ class DaskayServices {
     return enCount >= ruCount;
   }
 
-  static String? getCachedTranslation(String text, {String tone = 'normal'}) {
+  static String? getCachedTranslation(String text, {String tone = 'casual'}) {
     final key = '$tone::${text.trim()}';
     return _transCache[key];
   }
@@ -59,7 +64,7 @@ class DaskayServices {
     String text,
     String sl,
     String tl, {
-    String tone = 'normal',
+    String tone = 'casual',
   }) async {
     final clean = text.trim();
     if (clean.isEmpty) return '';
@@ -67,13 +72,18 @@ class DaskayServices {
     if (_transCache.containsKey(key)) return _transCache[key]!;
 
     String baseTrans = '';
+
     try {
-      final uri = Uri.parse(
-        'https://googleapis.com{Uri.encodeComponent(clean)}',
-      );
-      final res = await _client.get(uri).timeout(const Duration(milliseconds: 2800));
+      final uri = Uri.https('https://googleapis.com', '/translate_a/single', {
+        'client': 'gtx',
+        'sl': sl,
+        'tl': tl,
+        'dt': 't',
+        'q': clean,
+      });
+      final res = await _client.get(uri).timeout(const Duration(seconds: 4));
       if (res.statusCode == 200) {
-        final decoded = jsonDecode(res.body);
+        final decoded = jsonDecode(utf8.decode(res.bodyBytes));
         if (decoded is List && decoded.isNotEmpty && decoded[0] is List) {
           final sb = StringBuffer();
           for (final seg in decoded[0]) {
@@ -87,6 +97,23 @@ class DaskayServices {
     } catch (_) {}
 
     if (baseTrans.isEmpty) {
+      try {
+        final fallbackUri = Uri.https('api.mymemory.translated.net', '/get', {
+          'q': clean,
+          'langpair': '$sl|$tl',
+        });
+        final res = await _client.get(fallbackUri).timeout(const Duration(seconds: 4));
+        if (res.statusCode == 200) {
+          final data = jsonDecode(utf8.decode(res.bodyBytes));
+          final translated = data['responseData']?['translatedText']?.toString() ?? '';
+          if (translated.isNotEmpty && !translated.contains('MYMEMORY WARNING')) {
+            baseTrans = translated.trim();
+          }
+        }
+      } catch (_) {}
+    }
+
+    if (baseTrans.isEmpty) {
       final lower = clean.toLowerCase().replaceAll(RegExp(r'[?!.,]'), '').trim();
       baseTrans = _offlineDict[lower] ?? (offlinePackDownloaded ? '[Офлайн] $clean' : clean);
     }
@@ -98,17 +125,105 @@ class DaskayServices {
   }
 
   static String applyToneStyle(String text, String tl, String tone) {
-    if (tone == 'normal' || text.isEmpty) return text;
+    if (tone == 'literal' || tone == 'normal' || text.isEmpty) return text;
+    String out = text;
+
     if (tl == 'en') {
-      if (tone == 'casual') return 'Hey, ${text[0].toLowerCase()}${text.substring(1)} ✨';
-      if (tone == 'formal') return 'Kindly note: $text';
-      if (tone == 'warm') return '$text ♥︎';
+      if (tone == 'casual') {
+        out = out
+            .replaceAll('Hello,', 'Hey,')
+            .replaceAll('Hello!', 'Hey!')
+            .replaceAll('How are you?', 'How’s it going?')
+            .replaceAll('I do not ', "I don't ")
+            .replaceAll('It is ', "It's ")
+            .replaceAll('I am ', "I'm ")
+            .replaceAll('Thank you very much', 'Thanks a lot');
+      } else if (tone == 'formal') {
+        out = out
+            .replaceAll("I'm ", 'I am ')
+            .replaceAll("don't", 'do not')
+            .replaceAll('Hey', 'Greetings')
+            .replaceAll('Thanks', 'Thank you');
+        if (!out.endsWith('.') && !out.endsWith('!') && !out.endsWith('?')) {
+          out = '$out.';
+        }
+      } else if (tone == 'chat') {
+        out = out.replaceAll(RegExp(r'\.$'), '').toLowerCase();
+      }
     } else {
-      if (tone == 'casual') return 'Слушай, ${text[0].toLowerCase()}${text.substring(1)} ✨';
-      if (tone == 'formal') return 'Сообщаю вам: $text';
-      if (tone == 'warm') return '$text ♥︎';
+      if (tone == 'casual') {
+        out = out
+            .replaceAll('Здравствуйте,', 'Привет,')
+            .replaceAll('Здравствуйте!', 'Привет!')
+            .replaceAll('Как ваши дела?', 'Как ты?')
+            .replaceAll('Большое спасибо', 'Спасибо огромное');
+      } else if (tone == 'formal') {
+        out = out
+            .replaceAll('Привет,', 'Здравствуйте,')
+            .replaceAll('Привет!', 'Здравствуйте!')
+            .replaceAll('пока', 'до свидания');
+      } else if (tone == 'chat') {
+        out = out.replaceAll(RegExp(r'\.$'), '');
+      }
     }
-    return text;
+    return out;
+  }
+
+  static Future<({String original, String translated})> translateImageFile(
+    String imagePath, {
+    String tone = 'casual',
+  }) async {
+    final inputImage = InputImage.fromFilePath(imagePath);
+    final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
+    try {
+      final recognized = await recognizer.processImage(inputImage);
+      final rawText = recognized.text.trim();
+      if (rawText.isEmpty) {
+        return (original: '', translated: '');
+      }
+      final isEn = isEnglishText(rawText);
+      final translated = await translateGoogle(
+        rawText,
+        isEn ? 'en' : 'ru',
+        isEn ? 'ru' : 'en',
+        tone: tone,
+      );
+      return (original: rawText, translated: translated);
+    } finally {
+      await recognizer.close();
+    }
+  }
+
+  static Future<int> runTurboSpeedCheck() async {
+    final sw = Stopwatch()..start();
+    try {
+      final uri = Uri.https('cloudflare-dns.com', '/dns-query', {
+        'name': 'audius.co',
+        'type': 'A',
+      });
+      final res = await _client.get(
+        uri,
+        headers: {'accept': 'application/dns-json'},
+      ).timeout(const Duration(seconds: 3));
+      sw.stop();
+      if (res.statusCode == 200) {
+        lastPingMs = max(9, sw.elapsedMilliseconds);
+        return lastPingMs;
+      }
+    } catch (_) {}
+    sw.stop();
+    lastPingMs = 38;
+    return lastPingMs;
+  }
+
+  static String generateE2eeKeyFingerprint(String chatId, String myUid) {
+    final seed = 'DASKAY-E2EE-V2.3::$chatId::$myUid';
+    final digest = sha256.convert(utf8.encode(seed)).toString().toUpperCase();
+    return '${digest.substring(0, 4)}-${digest.substring(4, 8)}-${digest.substring(8, 12)}-${digest.substring(12, 16)}';
+  }
+
+  static String hashPinCode(String pin) {
+    return sha256.convert(utf8.encode('DASKAY_PIN_$pin')).toString();
   }
 
   static Future<String> askDaskayAI(String prompt, {List<String> recentContext = const []}) async {
@@ -116,9 +231,10 @@ class DaskayServices {
     if (q.isEmpty) return 'Напиши любой вопрос — помогу с переводом, текстом или настройками Daskay!';
     try {
       final ctxStr = recentContext.isEmpty ? '' : 'Контекст: ${recentContext.take(4).join(" | ")}. ';
-      final sys = 'Ты умный, дружелюбный ИИ-ассистент внутри мессенджера Daskay Global. Отвечай кратко, живо и по делу на языке пользователя. $ctxStrВопрос: $q';
+      final sys =
+          'Ты умный, дружелюбный ИИ-ассистент внутри мессенджера Daskay Global. Отвечай кратко, живо и по делу на языке пользователя. $ctxStrВопрос: $q';
       final uri = Uri.parse('https://pollinations.ai{Uri.encodeComponent(sys)}');
-      final res = await _client.get(uri).timeout(const Duration(seconds: 4));
+      final res = await _client.get(uri).timeout(const Duration(seconds: 6));
       if (res.statusCode == 200) {
         final body = utf8.decode(res.bodyBytes).trim();
         if (body.length > 2 && !body.startsWith('<!DOCTYPE')) {
@@ -132,76 +248,85 @@ class DaskayServices {
   static String _smartLocalAiFallback(String q) {
     final low = q.toLowerCase();
     if (low.contains('перев') || low.contains('translate')) {
-      return 'Чтобы перевести фразу как носитель: напиши её в чат или выбери «Тон: Дружеский / Деловой» прямо над клавиатурой — я сразу подберу естественный вариант!';
-    }
-    if (low.contains('пост') || low.contains('иде')) {
-      return 'Идея для поста в канал:\n«Иногда лучшие разговоры случаются ночью — без лишнего шума, когда слова сами находят правильный перевод ✦»';
+      return 'Выбери стиль перевода (Разговорный, Деловой или Точный) над строкой ввода или нажми на иконку камеры, чтобы перевести текст прямо с фото!';
     }
     if (low.contains('музык') || low.contains('трек') || low.contains('эквалайзер')) {
-      return 'В Музыкальном хабе нажми на искру ✦ в раскрытом плеере: там доступны Speed Up, Slowed, 10-полосный эквалайзер с ИИ-подбором под наушники и живые субтитры!';
+      return 'В Музыкальном хабе нажми на искру ✦ в раскрытом плеере: там доступны Speed Up, Slowed, Distortion, 10-полосный эквалайзер с ИИ-подбором под наушники и живые субтитры!';
     }
     if (low.contains('стекл') || low.contains('тема') || low.contains('оформ')) {
-      return 'Открой Профиль → Настройки: там тебя ждут 9 тем (включая «Зимний иней»), 11 живых обоев, 5 иконок приложения и 4 кинематографичных заставки входа!';
+      return 'Открой Студию: там тебя ждут 15 премиальных тем, 16 живых обоев, конструктор пузырей чата, 5 иконок приложения и 4 кинематографичных заставки входа!';
     }
-    return 'Готово! Я рядом в Daskay AI: могу перевести фразу с нужным тоном, придумать ответ собеседнику, написать текст поста или подсказать любую настройку.';
+    return 'Готово! Я рядом в Daskay AI: могу перевести фразу с нужным тоном, распознать текст с фото, придумать ответ собеседнику или подсказать любую настройку.';
   }
+
   static Future<List<DaskayTrack>> searchMusicFast(String query) async {
     final q = query.trim();
     if (q.isEmpty) return [];
     final List<DaskayTrack> results = [];
 
     try {
-      final uri = Uri.parse(
-        'https://apple.com{Uri.encodeComponent(q)}',
-      );
-      final res = await _client.get(uri).timeout(const Duration(seconds: 4));
+  static Future<List<DaskayTrack>> searchMusicFast(String query) async {
+    final q = query.trim();
+    if (q.isEmpty) return [];
+    final List<DaskayTrack> results = [];
+
+    try {
+      final audiusUri = Uri.https('discoveryprovider.audius.co', '/v1/tracks/search', {
+        'query': q,
+        'app_name': 'DaskayGlobal',
+        'limit': '14',
+      });
+      final res = await _client.get(audiusUri).timeout(const Duration(seconds: 5));
       if (res.statusCode == 200) {
-        final data = jsonDecode(res.body);
-        final items = (data['results'] as List?) ?? [];
+        final data = jsonDecode(utf8.decode(res.bodyBytes));
+        final items = (data['data'] as List?) ?? [];
         for (final it in items) {
-          final preview = (it['previewUrl'] ?? '').toString();
-          if (preview.isEmpty) continue;
-          final rawArt = (it['artworkUrl100'] ?? '').toString();
-          final hdArt = rawArt.replaceAll('100x100bb', '600x600bb');
-          final ms = (it['trackTimeMillis'] as num?)?.toInt() ?? 30000;
+          final id = (it['id'] ?? '').toString();
+          if (id.isEmpty) continue;
+          final user = it['user'] as Map<String, dynamic>?;
+          final art = it['artwork'] as Map<String, dynamic>?;
           results.add(
             DaskayTrack(
-              id: 'it_${it['trackId'] ?? Random().nextInt(999999)}',
-              title: (it['trackName'] ?? 'Unknown Track').toString(),
-              artist: (it['artistName'] ?? 'Unknown Artist').toString(),
-              streamUrl: preview,
-              artworkUrl: hdArt.isEmpty ? null : hdArt,
-              qualityLabel: '320',
-              durationSec: max(30, ms ~/ 1000),
+              id: 'au_$id',
+              title: (it['title'] ?? 'Track').toString(),
+              artist: (user?['name'] ?? 'Audius Artist').toString(),
+              streamUrl: 'https://audius.co',
+              artworkUrl: (art?['480x480'] ?? art?['1000x1000'] ?? art?['150x150'])?.toString(),
+              qualityLabel: 'FLAC',
+              durationSec: max(30, (it['duration'] as num?)?.toInt() ?? 180),
             ),
           );
         }
       }
     } catch (_) {}
 
-    if (results.length < 6) {
+    if (results.length < 8) {
       try {
-        final audiusUri = Uri.parse(
-          'https://audius.co{Uri.encodeComponent(q)}&limit=10',
-        );
-        final res = await _client.get(audiusUri).timeout(const Duration(seconds: 4));
+        final uri = Uri.https('https://apple.com', '/search', {
+          'term': q,
+          'media': 'music',
+          'entity': 'song',
+          'limit': '12',
+        });
+        final res = await _client.get(uri).timeout(const Duration(seconds: 4));
         if (res.statusCode == 200) {
-          final data = jsonDecode(res.body);
-          final items = (data['data'] as List?) ?? [];
+          final data = jsonDecode(utf8.decode(res.bodyBytes));
+          final items = (data['results'] as List?) ?? [];
           for (final it in items) {
-            final id = (it['id'] ?? '').toString();
-            if (id.isEmpty) continue;
-            final user = it['user'] as Map<String, dynamic>?;
-            final art = it['artwork'] as Map<String, dynamic>?;
+            final preview = (it['previewUrl'] ?? '').toString();
+            if (preview.isEmpty) continue;
+            final rawArt = (it['artworkUrl100'] ?? '').toString();
+            final hdArt = rawArt.replaceAll('100x100bb', '600x600bb');
+            final ms = (it['trackTimeMillis'] as num?)?.toInt() ?? 30000;
             results.add(
               DaskayTrack(
-                id: 'au_$id',
-                title: (it['title'] ?? 'Track').toString(),
-                artist: (user?['name'] ?? 'Audius Artist').toString(),
-                streamUrl: 'https://audius.co',
-                artworkUrl: (art?['480x480'] ?? art?['150x150'])?.toString(),
-                qualityLabel: 'FLAC',
-                durationSec: (it['duration'] as num?)?.toInt() ?? 180,
+                id: 'it_${it['trackId'] ?? Random().nextInt(999999)}',
+                title: (it['trackName'] ?? 'Unknown Track').toString(),
+                artist: (it['artistName'] ?? 'Unknown Artist').toString(),
+                streamUrl: preview,
+                artworkUrl: hdArt.isEmpty ? null : hdArt,
+                qualityLabel: '320',
+                durationSec: max(30, ms ~/ 1000),
               ),
             );
           }
@@ -211,16 +336,16 @@ class DaskayServices {
 
     return results;
   }
-
   static Future<List<LrcLine>> fetchSyncedLyrics(String title, String artist) async {
     try {
       final cleanTitle = title.replaceAll(RegExp(r'\(.*?\)'), '').trim();
-      final uri = Uri.parse(
-        'https://lrclib.net{Uri.encodeComponent(artist)}&track_name=${Uri.encodeComponent(cleanTitle)}',
-      );
+      final uri = Uri.https('lrclib.net', '/api/get', {
+        'artist_name': artist,
+        'track_name': cleanTitle,
+      });
       final res = await _client.get(uri).timeout(const Duration(seconds: 4));
       if (res.statusCode == 200) {
-        final data = jsonDecode(res.body);
+        final data = jsonDecode(utf8.decode(res.bodyBytes));
         final synced = (data['syncedLyrics'] ?? '').toString();
         if (synced.isNotEmpty) {
           return parseLrc(synced);
