@@ -50,7 +50,7 @@ class DaskayMusicHubController extends ChangeNotifier {
     final builtIn = await DaskayServices.ensureBuiltInAmbientTracks();
     queue = List.from(builtIn);
     library = List.from(builtIn);
-    recentlyPlayed = List.from(builtIn.take(2));
+    recentlyPlayed = List.from(builtIn.take(3));
 
     player.positionStream.listen((p) {
       position = p;
@@ -103,7 +103,6 @@ class DaskayMusicHubController extends ChangeNotifier {
     _loadLyricsFor(track);
     notifyListeners();
   }
-
   Future<void> togglePlayPause() async {
     if (currentTrack == null) {
       await init();
@@ -242,6 +241,7 @@ class DaskayMusicHubController extends ChangeNotifier {
     notifyListeners();
   }
 }
+
 class DaskayMusicHubTab extends StatefulWidget {
   final DaskayMusicHubController ctrl;
   final Color accent;
@@ -283,7 +283,7 @@ class _DaskayMusicHubTabState extends State<DaskayMusicHubTab> {
     return AnimatedBuilder(
       animation: widget.ctrl,
       builder: (context, _) => ListView(
-        padding: const EdgeInsets.fromLTRB(16, 106, 16, 175),
+        padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + 74, 16, 175),
         children: [
           Row(
             children: [
@@ -336,13 +336,14 @@ class _DaskayMusicHubTabState extends State<DaskayMusicHubTab> {
       onTap: () => setState(() => _subTab = i),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(color: sel ? widget.accent.withOpacity(0.25) : textCol.withOpacity(0.06), borderRadius: BorderRadius.circular(16), border: Border.all(color: sel ? widget.accent : Colors.transparent)),
+        decoration: BoxDecoration(color: sel ? widget.accent.withValues(alpha: 0.25) : textCol.withValues(alpha: 0.06), borderRadius: BorderRadius.circular(16), border: Border.all(color: sel ? widget.accent : Colors.transparent)),
         child: Text(lbl, style: TextStyle(color: textCol, fontSize: 13, fontWeight: FontWeight.w700)),
       ),
     );
   }
 
   Widget _buildWave(Color textCol) {
+    final vibes = ['Synthwave', 'Phonk Night', 'Ambient 432Hz', 'Lo-Fi Chill'];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -350,22 +351,42 @@ class _DaskayMusicHubTabState extends State<DaskayMusicHubTab> {
           accent: widget.accent,
           isLight: widget.isLight,
           useRealBlur: false,
-          padding: const EdgeInsets.symmetric(vertical: 26, horizontal: 16),
+          padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 16),
           child: Column(
             children: [
-              Text('ЗВУКИ ВАШЕЙ НОЧИ', style: TextStyle(color: textCol.withOpacity(0.7), fontSize: 11.5, letterSpacing: 1.5, fontWeight: FontWeight.w700)),
+              Text('ЗВУКИ ВАШЕЙ НОЧИ', style: TextStyle(color: textCol.withValues(alpha: 0.7), fontSize: 11.5, letterSpacing: 1.5, fontWeight: FontWeight.w700)),
               const SizedBox(height: 14),
-              GestureDetector(
-                onTap: () => widget.ctrl.togglePlayPause(),
-                child: Container(
-                  width: 80,
-                  height: 80,
-                  decoration: BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(colors: [Colors.white, widget.accent])),
-                  child: Icon(widget.ctrl.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded, color: Colors.black, size: 40),
-                ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  _orbitChip(vibes[0], textCol),
+                  GestureDetector(
+                    onTap: () => widget.ctrl.togglePlayPause(),
+                    child: Container(
+                      width: 82,
+                      height: 82,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: LinearGradient(colors: [Colors.white, widget.accent]),
+                        boxShadow: [BoxShadow(color: widget.accent.withValues(alpha: 0.45), blurRadius: 22)],
+                      ),
+                      child: Icon(widget.ctrl.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded, color: Colors.black, size: 42),
+                    ),
+                  ),
+                  _orbitChip(vibes[1], textCol),
+                ],
               ),
               const SizedBox(height: 10),
-              Text(widget.ctrl.currentTrack?.title ?? 'Запустить поток Daskay', textAlign: TextAlign.center, style: TextStyle(color: textCol, fontSize: 15, fontWeight: FontWeight.w700)),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  _orbitChip(vibes[2], textCol),
+                  const SizedBox(width: 12),
+                  _orbitChip(vibes[3], textCol),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(widget.ctrl.currentTrack?.title ?? 'Запустить поток Daskay', textAlign: TextAlign.center, style: TextStyle(color: textCol, fontSize: 15, fontWeight: FontWeight.w800)),
             ],
           ),
         ),
@@ -374,6 +395,27 @@ class _DaskayMusicHubTabState extends State<DaskayMusicHubTab> {
         const SizedBox(height: 8),
         for (final t in widget.ctrl.recentlyPlayed) _row(t, textCol),
       ],
+    );
+  }
+
+  Widget _orbitChip(String tag, Color textCol) {
+    return GestureDetector(
+      onTap: () {
+        setState(() {
+          _subTab = 1;
+          _searchCtrl.text = tag;
+        });
+        _doSearch(tag);
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+        decoration: BoxDecoration(
+          color: widget.accent.withValues(alpha: 0.16),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: widget.accent.withValues(alpha: 0.45)),
+        ),
+        child: Text(tag, style: TextStyle(color: textCol, fontSize: 11, fontWeight: FontWeight.w700)),
+      ),
     );
   }
 
@@ -389,7 +431,7 @@ class _DaskayMusicHubTabState extends State<DaskayMusicHubTab> {
             prefixIcon: Icon(Icons.search_rounded, color: widget.accent),
             suffixIcon: IconButton(icon: Icon(Icons.arrow_forward_rounded, color: widget.accent), onPressed: () => _doSearch(_searchCtrl.text)),
             filled: true,
-            fillColor: textCol.withOpacity(0.06),
+            fillColor: textCol.withValues(alpha: 0.06),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
           ),
         ),
@@ -420,30 +462,40 @@ class _DaskayMusicHubTabState extends State<DaskayMusicHubTab> {
     final isCur = widget.ctrl.currentTrack?.id == t.id;
     final isSaved = widget.ctrl.isInLibrary(t.id);
     final isOff = widget.ctrl.downloadedTrackIds.contains(t.id) || t.isLocalFile;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(color: isCur ? widget.accent.withOpacity(0.16) : textCol.withOpacity(0.05), borderRadius: BorderRadius.circular(16)),
-      child: ListTile(
-        onTap: () => widget.ctrl.playTrack(t),
-        leading: ClipRRect(
-          borderRadius: BorderRadius.circular(10),
-          child: t.artworkUrl != null ? Image.network(t.artworkUrl!, width: 44, height: 44, fit: BoxFit.cover, errorBuilder: (_, __, ___) => _art()) : _art(),
-        ),
-        title: Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: textCol, fontWeight: FontWeight.w700, fontSize: 14)),
-        subtitle: Text('${t.artist} • ${widget.ctrl.qualityTier}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: textCol.withOpacity(0.6), fontSize: 12)),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
+    return GestureDetector(
+      onTap: () => widget.ctrl.playTrack(t),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(color: isCur ? widget.accent.withValues(alpha: 0.16) : textCol.withValues(alpha: 0.05), borderRadius: BorderRadius.circular(16)),
+        child: Row(
           children: [
-            IconButton(icon: Icon(isOff ? Icons.download_done_rounded : Icons.download_rounded, color: isOff ? widget.accent : textCol.withOpacity(0.6), size: 20), onPressed: () => widget.ctrl.downloadTrackOffline(t)),
-            IconButton(icon: Icon(isSaved ? Icons.check_circle_rounded : Icons.add_circle_outline_rounded, color: isSaved ? widget.accent : textCol.withOpacity(0.6), size: 20), onPressed: () => widget.ctrl.toggleLibraryTrack(t)),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: t.artworkUrl != null ? Image.network(t.artworkUrl!, width: 46, height: 46, fit: BoxFit.cover, errorBuilder: (_, __, ___) => _art()) : _art(),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: textCol, fontWeight: FontWeight.w700, fontSize: 14)),
+                  const SizedBox(height: 2),
+                  Text('${t.artist} • ${widget.ctrl.qualityTier}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: textCol.withValues(alpha: 0.6), fontSize: 12)),
+                ],
+              ),
+            ),
+            IconButton(visualDensity: VisualDensity.compact, icon: Icon(isOff ? Icons.download_done_rounded : Icons.download_rounded, color: isOff ? widget.accent : textCol.withValues(alpha: 0.6), size: 20), onPressed: () => widget.ctrl.downloadTrackOffline(t)),
+            IconButton(visualDensity: VisualDensity.compact, icon: Icon(isSaved ? Icons.check_circle_rounded : Icons.add_circle_outline_rounded, color: isSaved ? widget.accent : textCol.withValues(alpha: 0.6), size: 20), onPressed: () => widget.ctrl.toggleLibraryTrack(t)),
           ],
         ),
       ),
     );
   }
 
-  Widget _art() => Container(width: 44, height: 44, color: widget.accent.withOpacity(0.35), child: const Icon(Icons.music_note_rounded, color: Colors.white));
+  Widget _art() => Container(width: 46, height: 46, color: widget.accent.withValues(alpha: 0.35), child: const Icon(Icons.music_note_rounded, color: Colors.white));
 }
+
 class DaskayMusicMiniBar extends StatelessWidget {
   final DaskayMusicHubController ctrl;
   final Color accent;
@@ -477,7 +529,7 @@ class DaskayMusicMiniBar extends StatelessWidget {
                   children: [
                     ClipRRect(
                       borderRadius: BorderRadius.circular(10),
-                      child: t.artworkUrl != null ? Image.network(t.artworkUrl!, width: 38, height: 38, fit: BoxFit.cover) : Container(width: 38, height: 38, color: accent.withOpacity(0.35), child: const Icon(Icons.music_note, color: Colors.white, size: 20)),
+                      child: t.artworkUrl != null ? Image.network(t.artworkUrl!, width: 38, height: 38, fit: BoxFit.cover) : Container(width: 38, height: 38, color: accent.withValues(alpha: 0.35), child: const Icon(Icons.music_note, color: Colors.white, size: 20)),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -485,17 +537,17 @@ class DaskayMusicMiniBar extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: textCol, fontSize: 13, fontWeight: FontWeight.w700)),
-                          Text('${t.artist} • ${ctrl.qualityTier}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: textCol.withOpacity(0.65), fontSize: 11)),
+                          Text('${t.artist} • ${ctrl.qualityTier}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: textCol.withValues(alpha: 0.65), fontSize: 11)),
                         ],
                       ),
                     ),
                     IconButton(visualDensity: VisualDensity.compact, icon: Icon(isSaved ? Icons.check_rounded : Icons.add_rounded, color: isSaved ? accent : textCol, size: 20), onPressed: () => ctrl.toggleLibraryTrack(t)),
-                    IconButton(visualDensity: VisualDensity.compact, icon: Icon(ctrl.isShuffle ? Icons.shuffle_rounded : Icons.repeat_rounded, color: ctrl.isShuffle ? accent : textCol.withOpacity(0.65), size: 19), onPressed: () => ctrl.toggleShuffle()),
+                    IconButton(visualDensity: VisualDensity.compact, icon: Icon(ctrl.isShuffle ? Icons.shuffle_rounded : Icons.repeat_rounded, color: ctrl.isShuffle ? accent : textCol.withValues(alpha: 0.65), size: 19), onPressed: () => ctrl.toggleShuffle()),
                     IconButton(visualDensity: VisualDensity.compact, icon: Icon(ctrl.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded, color: textCol, size: 24), onPressed: () => ctrl.togglePlayPause()),
                   ],
                 ),
                 const SizedBox(height: 4),
-                LinearProgressIndicator(value: progress, minHeight: 2.5, backgroundColor: textCol.withOpacity(0.12), valueColor: AlwaysStoppedAnimation(accent)),
+                LinearProgressIndicator(value: progress, minHeight: 2.5, backgroundColor: textCol.withValues(alpha: 0.12), valueColor: AlwaysStoppedAnimation(accent)),
               ],
             ),
           ),
@@ -531,19 +583,27 @@ class _DaskayFullMusicPlayerSheetState extends State<DaskayFullMusicPlayerSheet>
         final t = widget.ctrl.currentTrack;
         if (t == null) return const SizedBox.shrink();
         final textCol = widget.isLight ? const Color(0xFF0F172A) : Colors.white;
+        final baseBg = widget.isLight ? const Color(0xFFF1F5F9) : const Color(0xFF080B14);
         const versions = ['Оригинал', 'Speed Up', 'Slowed', 'Distortion'];
         const freqs = ['31', '62', '125', '250', '500', '1k', '2k', '4k', '8k', '16k'];
 
         return Container(
-          height: MediaQuery.of(context).size.height * 0.88,
-          padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+          height: MediaQuery.of(context).size.height * 0.90,
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
           decoration: BoxDecoration(
+            color: baseBg,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
-            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [widget.accent.withOpacity(0.38), widget.isLight ? const Color(0xFFF1F5F9) : const Color(0xFF090C16)]),
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color.alphaBlend(widget.accent.withValues(alpha: 0.28), baseBg), baseBg],
+            ),
           ),
           child: Column(
             children: [
-              Text('Ваше звучание контролирует Daskay приятного прослушивания♥︎', textAlign: TextAlign.center, style: TextStyle(color: textCol.withOpacity(0.8), fontSize: 11.5, fontWeight: FontWeight.w600)),
+              Container(width: 42, height: 4, decoration: BoxDecoration(color: textCol.withValues(alpha: 0.25), borderRadius: BorderRadius.circular(4))),
+              const SizedBox(height: 8),
+              Text('Ваше звучание контролирует Daskay приятного прослушивания♥︎', textAlign: TextAlign.center, style: TextStyle(color: textCol.withValues(alpha: 0.8), fontSize: 11.5, fontWeight: FontWeight.w600)),
               const SizedBox(height: 10),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -560,7 +620,7 @@ class _DaskayFullMusicPlayerSheetState extends State<DaskayFullMusicPlayerSheet>
                 Expanded(
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(24),
-                    child: t.artworkUrl != null ? Image.network(t.artworkUrl!, fit: BoxFit.cover, width: double.infinity) : Container(color: widget.accent.withOpacity(0.3), child: const Icon(Icons.graphic_eq_rounded, color: Colors.white, size: 84)),
+                    child: t.artworkUrl != null ? Image.network(t.artworkUrl!, fit: BoxFit.cover, width: double.infinity) : Container(color: widget.accent.withValues(alpha: 0.3), child: const Icon(Icons.graphic_eq_rounded, color: Colors.white, size: 84)),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -574,7 +634,7 @@ class _DaskayFullMusicPlayerSheetState extends State<DaskayFullMusicPlayerSheet>
                   value: widget.ctrl.position.inMilliseconds.toDouble().clamp(0.0, max(1000.0, widget.ctrl.duration.inMilliseconds.toDouble())),
                   min: 0.0,
                   max: max(1000.0, widget.ctrl.duration.inMilliseconds.toDouble()),
-                  activeColor: textCol,
+                  activeColor: widget.accent,
                   onChanged: (v) => widget.ctrl.player.seek(Duration(milliseconds: v.round())),
                 ),
                 Row(
@@ -611,6 +671,11 @@ class _DaskayFullMusicPlayerSheetState extends State<DaskayFullMusicPlayerSheet>
                     ),
                   ],
                 ),
+                SizedBox(
+                  height: 60,
+                  width: double.infinity,
+                  child: CustomPaint(painter: _EqCurvePainter(bands: widget.ctrl.eqBands, accent: widget.accent)),
+                ),
                 Expanded(
                   child: Row(
                     children: [
@@ -625,7 +690,7 @@ class _DaskayFullMusicPlayerSheetState extends State<DaskayFullMusicPlayerSheet>
                                     value: widget.ctrl.eqBands[i].clamp(-6.0, 6.0),
                                     min: -6.0,
                                     max: 6.0,
-                                    activeColor: textCol,
+                                    activeColor: widget.accent,
                                     onChanged: (v) => setState(() {
                                       _selectedBand = i;
                                       widget.ctrl.eqBands[i] = v;
@@ -644,32 +709,30 @@ class _DaskayFullMusicPlayerSheetState extends State<DaskayFullMusicPlayerSheet>
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
                     for (final q in ['128', '320', 'FLAC'])
-                      ChoiceChip(
-                        label: Text(q),
-                        selected: widget.ctrl.qualityTier == q,
-                        onSelected: (_) => widget.ctrl.setQualityTier(q),
-                      ),
+                      ChoiceChip(label: Text(q), selected: widget.ctrl.qualityTier == q, onSelected: (_) => widget.ctrl.setQualityTier(q)),
                   ],
                 ),
               ] else ...[
                 Expanded(
-                  child: ListView.builder(
-                    itemCount: widget.ctrl.currentLyrics.length,
-                    itemBuilder: (_, i) {
-                      final l = widget.ctrl.currentLyrics[i];
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(l.orig, style: TextStyle(color: textCol, fontSize: 15, fontWeight: FontWeight.w700)),
-                            if ((l.trans ?? '').isNotEmpty)
-                              Text(l.trans!, style: TextStyle(color: widget.accent, fontSize: 13)),
-                          ],
+                  child: widget.ctrl.loadingLyrics
+                      ? Center(child: CircularProgressIndicator(color: widget.accent))
+                      : ListView.builder(
+                          itemCount: widget.ctrl.currentLyrics.length,
+                          itemBuilder: (_, i) {
+                            final line = widget.ctrl.currentLyrics[i];
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(line.orig, style: TextStyle(color: textCol, fontSize: 16, fontWeight: FontWeight.w800)),
+                                  if (line.trans != null && line.trans!.isNotEmpty)
+                                    Text(line.trans!, style: TextStyle(color: widget.accent, fontSize: 13.5)),
+                                ],
+                              ),
+                            );
+                          },
                         ),
-                      );
-                    },
-                  ),
                 ),
               ],
             ],
@@ -678,4 +741,28 @@ class _DaskayFullMusicPlayerSheetState extends State<DaskayFullMusicPlayerSheet>
       },
     );
   }
+}
+
+class _EqCurvePainter extends CustomPainter {
+  final List<double> bands;
+  final Color accent;
+  _EqCurvePainter({required this.bands, required this.accent});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path();
+    for (int i = 0; i < bands.length; i++) {
+      final x = (i / (bands.length - 1)) * size.width;
+      final y = size.height * 0.5 - (bands[i] / 6.0) * (size.height * 0.42);
+      if (i == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+    canvas.drawPath(path, Paint()..color = accent..style = PaintingStyle.stroke..strokeWidth = 2.5);
+  }
+
+  @override
+  bool shouldRepaint(covariant _EqCurvePainter old) => true;
 }
