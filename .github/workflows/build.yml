@@ -35,15 +35,33 @@ jobs:
           import os, math
           from PIL import Image, ImageDraw
 
-          gradle_file = "android/app/build.gradle"
-          if os.path.exists(gradle_file):
-              with open(gradle_file, "r") as f:
+          root_gradle = "android/build.gradle"
+          if os.path.exists(root_gradle):
+              with open(root_gradle, "r") as f:
+                  rg = f.read()
+              patch = """
+          subprojects {
+              ext.flutter = [
+                  compileSdkVersion: 36,
+                  minSdkVersion: 23,
+                  targetSdkVersion: 35,
+                  ndkVersion: "26.1.10909125"
+              ]
+          }
+          """
+              if "ext.flutter" not in rg:
+                  with open(root_gradle, "w") as f:
+                      f.write(rg + "\n" + patch)
+
+          app_gradle = "android/app/build.gradle"
+          if os.path.exists(app_gradle):
+              with open(app_gradle, "r") as f:
                   g = f.read()
               g = g.replace("compileSdk = flutter.compileSdkVersion", "compileSdk = 36")
               g = g.replace("compileSdkVersion flutter.compileSdkVersion", "compileSdkVersion 36")
               g = g.replace("minSdk = flutter.minSdkVersion", "minSdk = 23")
               g = g.replace("minSdkVersion flutter.minSdkVersion", "minSdkVersion 23")
-              with open(gradle_file, "w") as f:
+              with open(app_gradle, "w") as f:
                   f.write(g)
 
           icons = {
