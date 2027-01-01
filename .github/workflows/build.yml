@@ -31,7 +31,7 @@ jobs:
             flutter create --platforms=android --org com.example --project-name daskay_global .
           fi
           pip install pillow
-          python3 - << 'EOF'
+          cat << 'EOF' > setup_android.py
           import os, math, re
           from PIL import Image, ImageDraw
 
@@ -51,9 +51,9 @@ jobs:
           rg_path = "android/build.gradle"
           if os.path.exists(rg_path):
               rg = open(rg_path).read()
-              hdr = 'allprojects {\n    ext.flutter = [compileSdkVersion: 36, minSdkVersion: 23, targetSdkVersion: 35, ndkVersion: "26.1.10909125"]\n}\n'
-              if "ext.flutter" not in rg:
-                  open(rg_path, "w").write(hdr + rg)
+              patch = '\nsubprojects {\n    afterEvaluate { p -> if (p.hasProperty("android")) { p.android { compileSdkVersion 36; defaultConfig { minSdkVersion 23; targetSdkVersion 35 } } } }\n}\n'
+              if "afterEvaluate" not in rg:
+                  open(rg_path, "w").write(rg + patch)
 
           ag_path = "android/app/build.gradle"
           if os.path.exists(ag_path):
@@ -65,6 +65,7 @@ jobs:
               if "multiDexEnabled" not in g:
                   g = g.replace("defaultConfig {", "defaultConfig {\n        multiDexEnabled true")
               open(ag_path, "w").write(g)
+
           mf_path = "android/app/src/main/AndroidManifest.xml"
           if os.path.exists(mf_path):
               mf = open(mf_path).read()
@@ -98,6 +99,8 @@ jobs:
                   draw.polygon(pts, fill=c1 + (245,), outline=c2 + (255,))
                   img.save(f"{base}/{folder}/{name}.png")
           EOF
+          python3 setup_android.py
+          rm -f setup_android.py
 
       - name: Print Debug Keystore SHA-1
         run: |
