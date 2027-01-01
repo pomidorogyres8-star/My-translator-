@@ -118,5 +118,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Daskay-Global-v2.2-release
-          path: build/app/outputs/flutter-apk/app-release.apk
+                        patch = '\nsubprojects {\n    def cfg = { p -> if (p.hasProperty("android")) { p.android { compileSdkVersion 36; defaultConfig { minSdkVersion 23; targetSdkVersion 35 } } } }\n    if (it.state.executed) { cfg(it) } else { afterEvaluate(cfg) }\n}\n'
+
           retention-days: 14
