@@ -62,14 +62,14 @@ jobs:
           rg_path = "android/build.gradle"
           if os.path.exists(rg_path):
               rg = open(rg_path).read()
-              hook = 'gradle.beforeProject { p -> p.plugins.withId("com.android.library") { p.android.ext.flutter = [compileSdkVersion: 36, minSdkVersion: 23, targetSdkVersion: 35, ndkVersion: "26.1.10909125"]; p.android { compileSdkVersion 36; defaultConfig { minSdkVersion 23; targetSdkVersion 35 } } } }\n'
+              hook = 'gradle.beforeProject { p -> p.plugins.withId("com.android.library") { p.android.ext.flutter = [compileSdkVersion: 36, minSdkVersion: 24, targetSdkVersion: 35, ndkVersion: "26.1.10909125"]; p.android { compileSdkVersion 36; defaultConfig { minSdkVersion 24; targetSdkVersion 35 } } } }\n'
               open(rg_path, "w").write(hook + rg)
 
           ag_path = "android/app/build.gradle"
           if os.path.exists(ag_path):
               g = open(ag_path).read()
               g = g.replace("compileSdk = flutter.compileSdkVersion", "compileSdk = 36").replace("compileSdkVersion flutter.compileSdkVersion", "compileSdkVersion 36")
-              g = g.replace("minSdk = flutter.minSdkVersion", "minSdk = 23").replace("minSdkVersion flutter.minSdkVersion", "minSdkVersion 23")
+              g = g.replace("minSdk = flutter.minSdkVersion", "minSdk = 24").replace("minSdkVersion flutter.minSdkVersion", "minSdkVersion 24")
               g = g.replace("targetSdk = flutter.targetSdkVersion", "targetSdk = 35").replace("targetSdkVersion flutter.targetSdkVersion", "targetSdkVersion 35")
               g = g.replace("JavaVersion.VERSION_1_8", "JavaVersion.VERSION_17")
               if "multiDexEnabled" not in g:
